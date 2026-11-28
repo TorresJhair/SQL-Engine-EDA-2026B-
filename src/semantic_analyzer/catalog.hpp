@@ -50,8 +50,8 @@ public:
     const Table* find(const std::string& table) const;
     size_t size() const { return tables_.size(); }
 
-    // Consistencia del esquema: como mucho una PK por tabla y, si hay indice, que la
-    // columna clave sea INT. Devuelve un mensaje por problema (vacio = esquema valido).
+    // Consistencia del esquema: como mucho una PK por tabla y, si hay indice, que
+    // key_ordinal apunte a una PK INT. Devuelve un mensaje por problema (vacio = valido).
     std::vector<std::string> validate() const;
 
 private:

@@ -55,6 +55,31 @@ int main() {
         CHECK("alias CatalogManager disponible", alias.size() == 3);
     }
 
+    {
+        sql::Catalog c2;
+        c2.addColumn("t", "nombre", DataType::Varchar);
+        c2.addColumn("t", "id", DataType::Int, true);
+        const sql::Table* t = c2.find("T");
+        CHECK("PK no primera define key_ordinal", t && t->key_ordinal == 1 &&
+              t->keyColumn() && t->keyColumn()->name == "id");
+        CHECK("rutas fisicas derivadas en minusculas", t &&
+              t->heap_path == "data/t.db" && t->index_path == "index/t.db");
+        CHECK("esquema con PK no primera es valido", c2.validate().empty());
+    }
+    {
+        sql::Catalog c3;
+        c3.addColumn("sin_pk", "a", DataType::Int);
+        const sql::Table* t = c3.find("sin_pk");
+        CHECK("tabla sin PK no tiene indice", t && t->key_ordinal == -1 &&
+              t->keyColumn() == nullptr && c3.validate().empty());
+    }
+    {
+        sql::Catalog c4;
+        c4.addColumn("doble", "a", DataType::Int, true);
+        c4.addColumn("doble", "b", DataType::Int, true);
+        CHECK("dos PK hacen inconsistente el esquema", !c4.validate().empty());
+    }
+
     // Carga desde CSV temporal.
     const std::string path = "catalog_test_tmp.csv";
     {

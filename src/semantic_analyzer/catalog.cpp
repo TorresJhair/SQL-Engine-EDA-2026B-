@@ -94,7 +94,10 @@ std::vector<std::string> Catalog::validate() const {
                 problems.push_back("tabla '" + t.name + "': key_ordinal fuera de rango");
             } else {
                 const Column& k = t.columns[static_cast<size_t>(t.key_ordinal)];
-                if (k.type != DataType::Int) {
+                if (!k.pk) {
+                    problems.push_back("tabla '" + t.name +
+                                       "': key_ordinal no corresponde a una columna PK");
+                } else if (k.type != DataType::Int) {
                     problems.push_back("tabla '" + t.name + "': la PK '" + k.name +
                                        "' debe ser INT para usar el indice");
                 }

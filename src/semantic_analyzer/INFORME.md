@@ -141,8 +141,10 @@ código usa un `AstNode` etiquetado mediante `Kind`, no clases derivadas como `C
 
 El catálogo (`Catalog`) indexa tablas con `std::unordered_map`; cada `Table` conserva sus
 columnas en un vector ordenado e incluye otro mapa para localizar columnas por nombre. Las
-búsquedas tienen costo promedio O(1) por tabla y por columna. El ordinal comienza en cero y
-corresponde al orden de inserción, que también se usa al expandir `*`.
+búsquedas tienen costo promedio O(1) por tabla y por columna y no distinguen mayúsculas: las
+claves internas se normalizan a minúsculas y se conserva el nombre canónico para imprimir.
+El ordinal comienza en cero y corresponde al orden de inserción, que también se usa al
+expandir `*`.
 
 **Quién construye y carga la tabla de símbolos:** `Catalog` posee las estructuras que
 almacenan e indexan los metadatos y `Catalog::addColumn()` registra columnas y crea las
@@ -163,10 +165,13 @@ Flujo de construcción y uso:
   `loadCsv()` si se proporciona una ruta CSV.
 - La fuente entrega los metadatos columna por columna mediante `Catalog::addColumn()`.
 - Al procesar la primera columna de una tabla, `addColumn()` accede a `tables_[nombre]`;
-  si la entrada aún no existe, el mapa crea el objeto `Table`. Luego se asigna el nombre de
-  la tabla y se registra esa columna con su ordinal.
+  si la entrada aún no existe, el mapa crea el objeto `Table`. Luego fija el nombre canónico,
+  deriva las rutas relativas `data/<tabla>.db` e `index/<tabla>.db` y registra la columna
+  con su ordinal; si es la primera columna `pk`, fija `key_ordinal`.
 - Las llamadas siguientes para esa tabla encuentran la entrada existente y agregan las
   demás columnas, manteniendo su orden y el índice `by_name`.
+- `Catalog::validate()` comprueba que haya a lo sumo una PK y que la clave sea `INT`;
+  `loadCsv()` rechaza esquemas inconsistentes. `CatalogManager` es un alias de `Catalog`.
 - Con el catálogo poblado, el analizador busca la tabla y después sus columnas. Para
   `SELECT *`, recorre el vector ordenado y conserva el orden ordinal.
 
@@ -181,15 +186,16 @@ El esquema de prueba está disponible en memoria mediante `defaultSchema()` y en
 
 El CSV admite filas `tabla,columna,tipo[,pk]`; se ignoran líneas vacías y comentarios que
 comienzan con `#`. Los tipos reconocidos son `INT`, `FLOAT`, `VARCHAR` y `BOOLEAN`. La
-restricción PK está representada en los metadatos, aunque no se usa para validar `SELECT`.
+columna `pk` define `key_ordinal` (la clave del índice B+), además de quedar en los
+metadatos; el análisis de `SELECT` no la usa para validar la consulta.
 
 ### Identificador lógico de tabla
 
-El nombre registrado de cada tabla es la clave con la que el catálogo la identifica y
-resuelve; el equipo lo interpreta como identificador lógico en esta etapa. El código no
-guarda una ruta física ni un campo de identificador separado porque el análisis no abre
-archivos ni accede a registros. Si el enunciado o el docente espera ese identificador como
-metadato distinto del nombre, este punto requeriría ampliación del catálogo.
+El nombre canónico de cada tabla se conserva para mostrarlo, mientras que la resolución usa
+su versión en minúsculas. Además del identificador lógico, `Table` deriva rutas físicas
+relativas (`data/<tabla>.db` e `index/<tabla>.db`) y `key_ordinal` apunta a la columna PK;
+el analizador no abre esos archivos, pero el motor de ejecución los usará para integrar el
+catálogo con el almacenamiento en disco.
 
 ## 3. Analizador semántico
 

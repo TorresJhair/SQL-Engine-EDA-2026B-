@@ -10,7 +10,8 @@
 namespace sql {
 
 // Nodo del Arbol de Sintaxis Abstracta para expresiones y condiciones del WHERE.
-// Queda "decorado" por el analizador semantico con el tipo inferido (campo type).
+// Queda "decorado" por el analizador semantico con el tipo inferido (campo type) y, si es
+// una columna resuelta, con su ordinal en la tabla (campo ordinal).
 // En Binary, op distingue aritmetico (+ - * /), comparacion (= <> < > <= >=) y
 // logico (AND, OR). Unary representa la negacion unaria (-) sobre left.
 struct AstNode {
@@ -27,8 +28,8 @@ struct AstNode {
     std::shared_ptr<AstNode> right;
 };
 
-// Item de la lista de proyeccion. Tras el analisis, type queda resuelto y, si vino de
-// `SELECT *`, star_expanded es true.
+// Item de la lista de proyeccion. Tras el analisis, type y ordinal quedan resueltos y, si
+// vino de `SELECT *`, star_expanded es true.
 struct ProjItem {
     std::string name;
     int line = 1;
