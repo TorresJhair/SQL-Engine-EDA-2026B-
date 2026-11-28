@@ -34,7 +34,7 @@ inline bool operator<(const RowID& a, const RowID& b) {
 // justamente para que un test pueda comprobarlo sin fork y sin depender de -DNDEBUG.
 enum class Status { Ok, PageFull, TupleTooLarge, NotFound, Corrupt, NodeOverflow, PreconditionFailed };
 
-enum class ValueKind : uint8_t { Int = 0, VarChar = 1 };
+enum class ValueKind : uint8_t { Int = 0, VarChar = 1, Float = 2, Bool = 3 };
 
 // sizeof(RowID) == 8 por el padding del struct; en la pagina ocupa 6 (u32 + u16 sin alinear).
 // El serializador escribe los campos a mano, nunca memcpy del struct.

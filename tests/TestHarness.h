@@ -28,7 +28,13 @@ inline std::ostream& operator<<(std::ostream& os, Status s) {
 }
 
 inline std::ostream& operator<<(std::ostream& os, ValueKind k) {
-    return os << (k == ValueKind::Int ? "Int" : "VarChar");
+    switch (k) {
+        case ValueKind::Int:     return os << "Int";
+        case ValueKind::VarChar: return os << "VarChar";
+        case ValueKind::Float:   return os << "Float";
+        case ValueKind::Bool:    return os << "Bool";
+    }
+    return os << "?ValueKind";
 }
 
 
