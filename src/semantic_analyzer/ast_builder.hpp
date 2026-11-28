@@ -2,7 +2,7 @@
 
 #include "parser_ll1/grammar.hpp"
 #include "parser_ll1/parser.hpp"
-#include "semantic/ast.hpp"
+#include "semantic_analyzer/ast.hpp"
 
 namespace sql {
 

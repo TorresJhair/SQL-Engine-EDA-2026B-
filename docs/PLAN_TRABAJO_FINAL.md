@@ -214,7 +214,7 @@ Hecho:
 
 **Aceptación (cumplida):** suite `value` 36 tests / 217 checks / 0 fallos; `ctest` 16/16.
 
-### Fase B — Catálogo físico, ordinales y alineación de estructura
+### Fase B — Catálogo físico, ordinales y alineación de estructura (completada)
 
 **Archivos:** `src/semantic_analyzer/*` (renombrado), `ast.hpp`, `semantic.cpp`,
 `catalog.hpp/.cpp`, `README.md`, `CMakeLists.txt`, `tests/*`,
@@ -241,6 +241,12 @@ Tareas:
 
 **Aceptación:** `SELECT Nombre FROM Estudiantes` valida y la proyección resuelve a
 `ordinal`; el AST decorado muestra `nombre [VARCHAR, #1]`; no quedan includes viejos.
+
+**Estado:** completada. `src/semantic_analyzer/` sin includes viejos; catálogo con
+`heap_path`/`index_path`/`key_ordinal`, `keyColumn()`, `validate()` y alias
+`CatalogManager`; resolución case-insensitive de tablas/columnas; ordinales en
+`ProjItem` y `AstNode`, visibles en el AST decorado. Suites `catalog`, `ast` y `semantic`
+ampliadas; `ctest` 16/16.
 
 ### Fase C — Literales `TRUE` / `FALSE`
 

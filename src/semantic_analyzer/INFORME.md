@@ -224,18 +224,17 @@ sus etapas respectivas, antes de invocar al verificador semántico.
 
 | Componente | Responsabilidad |
 |---|---|
-| `src/semantic/catalog.hpp/.cpp` | Tipos, metadatos, búsquedas y carga CSV/esquema por defecto. |
-| `src/semantic/ast.hpp` | Nodos AST, proyección y sentencia `SELECT`. |
-| `src/semantic/ast_builder.hpp/.cpp` | Construcción del AST desde la derivación LL(1), según SDT. |
-| `src/semantic/semantic.hpp/.cpp` | Resolución de nombres, expansión de `*`, inferencia, diagnósticos e impresión. |
-| `src/semantic/semantic_cli.cpp` | Integración de lexer, parser, catálogo y verificador en el ejecutable `semantic`. |
-| `src/semantic/schema.csv` | Catálogo de prueba con tres tablas. |
-| `src/semantic/SDT.md` | Especificación completa de atributos por producción y reglas semánticas. |
+| `src/semantic_analyzer/catalog.hpp/.cpp` | Tipos, metadatos, búsquedas y carga CSV/esquema por defecto. |
+| `src/semantic_analyzer/ast.hpp` | Nodos AST, proyección y sentencia `SELECT`. |
+| `src/semantic_analyzer/ast_builder.hpp/.cpp` | Construcción del AST desde la derivación LL(1), según SDT. |
+| `src/semantic_analyzer/semantic.hpp/.cpp` | Resolución de nombres, expansión de `*`, inferencia, diagnósticos e impresión. |
+| `src/semantic_analyzer/semantic_cli.cpp` | Integración de lexer, parser, catálogo y verificador en el ejecutable `semantic`. |
+| `src/semantic_analyzer/schema.csv` | Catálogo de prueba con tres tablas. |
+| `src/semantic_analyzer/SDT.md` | Especificación completa de atributos por producción y reglas semánticas. |
 
-El código se mantiene en `src/semantic/`, integrado con `src/lexer/` y `src/parser_ll1/`.
-El enunciado menciona `/semantic_analyzer`; en este repositorio el módulo se llama
-`src/semantic/`. Se conserva la separación modular con lexer y parser, aunque la ruta no
-coincide literalmente con la sugerida.
+El código se mantiene en `src/semantic_analyzer/`, integrado con `src/lexer/` y `src/parser_ll1/`.
+La ruta coincide con la sugerida por el enunciado y se conserva la separación modular con lexer
+y parser.
 
 ## 4. Manejo de errores semánticos
 
@@ -260,7 +259,7 @@ varios diagnósticos de la consulta:
    AST decorado.
 
 El registro de un error semántico conserva mensaje, línea y columna. Este fragmento de
-[`semantic.cpp`](semantic/semantic.cpp) muestra cómo se obtiene la ubicación desde el nodo
+[`semantic.cpp`](semantic_analyzer/semantic.cpp) muestra cómo se obtiene la ubicación desde el nodo
 del AST y cómo se reporta una columna que no pertenece a la tabla:
 
 ```cpp
@@ -402,7 +401,7 @@ printf '%s\n' "SELECT nombre, promedio FROM estudiantes WHERE (edad >= 18 OR act
 ### Figura 2 · Expansión del comodín desde CSV
 
 ```sh
-printf '%s\n' "SELECT * FROM estudiantes;" | ./build/semantic --schema src/semantic/schema.csv 2>&1
+printf '%s\n' "SELECT * FROM estudiantes;" | ./build/semantic --schema src/semantic_analyzer/schema.csv 2>&1
 ```
 
 > **Insertar captura aquí.** Mostrar las cinco columnas en orden y sus tipos.

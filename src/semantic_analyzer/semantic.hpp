@@ -1,7 +1,7 @@
 #pragma once
 
-#include "semantic/ast.hpp"
-#include "semantic/catalog.hpp"
+#include "semantic_analyzer/ast.hpp"
+#include "semantic_analyzer/catalog.hpp"
 
 #include <ostream>
 #include <string>

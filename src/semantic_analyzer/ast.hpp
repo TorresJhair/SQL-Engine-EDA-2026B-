@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lexer/token.hpp"
-#include "semantic/catalog.hpp"
+#include "semantic_analyzer/catalog.hpp"
 
 #include <memory>
 #include <string>
@@ -20,6 +20,7 @@ struct AstNode {
     std::string lexeme;                 // nombre de columna o texto del literal
     TokenType op = TokenType::END_OF_FILE;
     DataType type = DataType::Unknown;  // decoracion: tipo inferido
+    int ordinal = -1;                   // decoracion: ordinal de la columna resuelta
     int line = 1;
     int column = 1;
     std::shared_ptr<AstNode> left;
@@ -34,6 +35,7 @@ struct ProjItem {
     int column = 1;
     DataType type = DataType::Unknown;
     bool star_expanded = false;
+    int ordinal = -1;                    // decoracion: ordinal en la tabla
 };
 
 // Raiz del AST de una sentencia SELECT.

@@ -1,4 +1,4 @@
-#include "semantic/catalog.hpp"
+#include "semantic_analyzer/catalog.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -7,6 +7,22 @@
 #include <stdexcept>
 
 namespace sql {
+
+namespace {
+
+std::string toLower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+std::string trim(const std::string& s) {
+    const size_t a = s.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return "";
+    const size_t b = s.find_last_not_of(" \t\r\n");
+    return s.substr(a, b - a + 1);
+}
+
+}  // namespace
 
 const char* dataTypeName(DataType t) {
     switch (t) {
@@ -31,33 +47,63 @@ DataType dataTypeFromName(const std::string& name) {
 }
 
 const Column* Table::find(const std::string& column) const {
-    auto it = by_name.find(column);
+    const auto it = by_name.find(toLower(column));
     return it == by_name.end() ? nullptr : &columns[static_cast<size_t>(it->second)];
+}
+
+const Column* Table::keyColumn() const {
+    if (key_ordinal < 0 || static_cast<size_t>(key_ordinal) >= columns.size()) return nullptr;
+    return &columns[static_cast<size_t>(key_ordinal)];
 }
 
 void Catalog::addColumn(const std::string& table, const std::string& column, DataType type,
                         bool pk) {
-    Table& t = tables_[table];
-    if (t.name.empty()) t.name = table;
-    if (t.by_name.count(column)) return;  // columna duplicada: se conserva la primera
+    const std::string table_key = toLower(table);
+    Table& t = tables_[table_key];
+    if (t.name.empty()) {
+        t.name = table;
+        t.heap_path = "data/" + table_key + ".db";
+        t.index_path = "index/" + table_key + ".db";
+    }
+    const std::string column_key = toLower(column);
+    if (t.by_name.count(column_key)) return;  // columna duplicada: se conserva la primera
     const int ordinal = static_cast<int>(t.columns.size());
-    t.by_name[column] = ordinal;
+    t.by_name[column_key] = ordinal;
     t.columns.push_back(Column{column, ordinal, type, pk});
+    if (pk && t.key_ordinal < 0) t.key_ordinal = ordinal;
 }
 
 const Table* Catalog::find(const std::string& table) const {
-    auto it = tables_.find(table);
+    const auto it = tables_.find(toLower(table));
     return it == tables_.end() ? nullptr : &it->second;
 }
 
-namespace {
-std::string trim(const std::string& s) {
-    size_t a = s.find_first_not_of(" \t\r\n");
-    if (a == std::string::npos) return "";
-    size_t b = s.find_last_not_of(" \t\r\n");
-    return s.substr(a, b - a + 1);
+std::vector<std::string> Catalog::validate() const {
+    std::vector<std::string> problems;
+    for (const auto& entry : tables_) {
+        const Table& t = entry.second;
+        int pk_count = 0;
+        for (const Column& c : t.columns) {
+            if (c.pk) ++pk_count;
+        }
+        if (pk_count > 1) {
+            problems.push_back("tabla '" + t.name + "': mas de una columna PK");
+        }
+        if (t.key_ordinal >= 0) {
+            if (static_cast<size_t>(t.key_ordinal) >= t.columns.size()) {
+                problems.push_back("tabla '" + t.name + "': key_ordinal fuera de rango");
+            } else {
+                const Column& k = t.columns[static_cast<size_t>(t.key_ordinal)];
+                if (k.type != DataType::Int) {
+                    problems.push_back("tabla '" + t.name + "': la PK '" + k.name +
+                                       "' debe ser INT para usar el indice");
+                }
+            }
+        }
+    }
+    std::sort(problems.begin(), problems.end());
+    return problems;
 }
-}  // namespace
 
 Catalog loadCsv(const std::string& path) {
     std::ifstream file(path);
@@ -92,6 +138,10 @@ Catalog loadCsv(const std::string& path) {
         }
         const bool is_pk = (pk == "1" || pk == "true" || pk == "TRUE" || pk == "pk");
         catalog.addColumn(table, column, dt, is_pk);
+    }
+    const std::vector<std::string> problems = catalog.validate();
+    if (!problems.empty()) {
+        throw std::runtime_error("Catalogo inconsistente: " + problems.front());
     }
     return catalog;
 }

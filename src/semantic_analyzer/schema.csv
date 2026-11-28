@@ -1,5 +1,6 @@
 # Catalogo de prueba (Tabla de Simbolos) - Lab 6
 # formato: tabla,columna,tipo[,pk]   tipos: INT FLOAT VARCHAR BOOLEAN
+# nombres de tabla/columna case-insensitive; la columna pk define key_ordinal (debe ser INT)
 estudiantes,id,INT,pk
 estudiantes,nombre,VARCHAR
 estudiantes,edad,INT

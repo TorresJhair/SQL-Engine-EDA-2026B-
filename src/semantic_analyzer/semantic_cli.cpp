@@ -6,8 +6,8 @@
 
 #include "lexer/lexer.hpp"
 #include "parser_ll1/parser.hpp"
-#include "semantic/ast_builder.hpp"
-#include "semantic/semantic.hpp"
+#include "semantic_analyzer/ast_builder.hpp"
+#include "semantic_analyzer/semantic.hpp"
 
 namespace {
 
