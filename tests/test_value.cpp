@@ -9,6 +9,7 @@
 #include "common/Types.h"
 #include "storage/Value.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -420,6 +421,35 @@ TEST(value, los_cuatro_tipos_se_encadenan_en_el_mismo_buffer) {
     CHECK(e.deserialize(p, end, e) == Status::Ok);
     CHECK_EQ(e.asVarChar(), std::string("ok"));
     CHECK_EQ(p, end);
+}
+
+TEST(value, un_entero_de_cualquier_ancho_es_int_y_no_ambiguo) {
+    // Sin el constructor plantilla, Value(0u), Value(size_t) o Value(1L) serian ambiguos
+    // entre int32_t, double y bool: el seeder escribia Value(i) con i de tipo size_t.
+    const Value a(static_cast<std::size_t>(7));
+    const Value b(7u);
+    const Value c(7L);
+    const Value d(static_cast<std::int64_t>(7));
+    CHECK(a.kind() == ValueKind::Int);
+    CHECK(b.kind() == ValueKind::Int);
+    CHECK(c.kind() == ValueKind::Int);
+    CHECK(d.kind() == ValueKind::Int);
+    CHECK_EQ(a.asInt(), 7);
+    CHECK_EQ(b.asInt(), 7);
+    CHECK_EQ(c.asInt(), 7);
+    CHECK_EQ(d.asInt(), 7);
+    // bool sigue siendo Bool: la plantilla lo excluye.
+    CHECK(Value(true).kind() == ValueKind::Bool);
+    CHECK(Value(7).kind() == ValueKind::Int);
+    CHECK(Value(7.0).kind() == ValueKind::Float);
+}
+
+TEST(value, buffer_nulo_da_corrupt_sin_aritmetica_indefinida) {
+    // end y p nulos: el chequeo va antes de restar punteros (el test historico
+    // buffer_vacio_da_corrupt ya usaba p = p = nullptr y dependia de esto).
+    const uint8_t* p = nullptr;
+    Value          v(0);
+    CHECK(v.deserialize(p, nullptr, v) == Status::Corrupt);
 }
 
 namespace suites {

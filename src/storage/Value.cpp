@@ -126,6 +126,9 @@ void Value::serializeTo(std::vector<uint8_t>& out) const {
 }
 
 Status Value::deserialize(const uint8_t*& p, const uint8_t* end, Value& out) {
+    // Un buffer nulo o invertido no tiene cabecera. Se comprueba antes de restar punteros
+    // para no invocar aritmetica indefinida sobre nullptr (el test de buffer vacio lo usa).
+    if (p == nullptr || end == nullptr || end < p) return Status::Corrupt;
     // Corchete de 3 B (tag + len) como minimo, o no hay ni siquiera cabecera.
     if (end - p < 3) return Status::Corrupt;
 

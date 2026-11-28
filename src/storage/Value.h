@@ -3,8 +3,10 @@
 
 #include "common/Types.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 // Formato en bytes: [tag: u8][len: u16][datos: len], little-endian.
@@ -19,6 +21,18 @@ public:
     // Evita que un literal de cadena ("hola") caiga en el constructor de bool por la
     // conversion implicita const char* -> bool, que es PEOR que la conversion a std::string.
     Value(const char* v);
+
+    // Un entero de cualquier ancho (size_t, unsigned, long, ...) se guarda como INT. Sin
+    // esto, Value(0u) o Value(size_t) seria AMBIGUO entre int32_t, double y bool. bool se
+    // excluye para que Value(true) siga siendo Bool.
+    template <typename T,
+              typename = std::enable_if_t<std::is_integral_v<T> &&
+                                          !std::is_same_v<std::remove_cv_t<T>, bool>>>
+    Value(T v) : kind_(ValueKind::Int), int_(static_cast<int32_t>(v)) {}
+
+    // Un puntero nulo no es ni INT ni VARCHAR: mejor un error de compilacion que elegir
+    // bool por conversion implicita.
+    Value(std::nullptr_t) = delete;
 
     ValueKind          kind() const;
     int32_t            asInt() const;            // assert kind == Int
