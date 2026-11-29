@@ -52,7 +52,13 @@ de la entrada. La gramática está **sin recursión izquierda**, **factorizada**
 (37) primario    → DECIMAL_LITERAL
 (38) primario    → STRING_LITERAL
 (39) primario    → LPAREN condicion RPAREN
+(40) primario    → KEYWORD_TRUE
+(41) primario    → KEYWORD_FALSE
 ```
+
+Las producciones (40) y (41) incorporan los literales booleanos `TRUE` y `FALSE`,
+que pasan a ser palabras reservadas (también en minúsculas). Se añadieron al final
+para no renumerar las producciones 1–39.
 
 El símbolo inicial es `consulta`. El motor inicia la pila con `$` en el fondo y
 `consulta` encima; acepta cuando la pila queda vacía tras emparejar `$`.
@@ -84,20 +90,20 @@ en vivo con `./parser --grammar`.
 | lista_cols | IDENTIFIER | FROM |
 | cols_tail  | COMMA, ε | FROM |
 | where_opt  | WHERE, ε | SEMICOLON |
-| condicion  | IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | SEMICOLON, RPAREN |
-| disy       | IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | SEMICOLON, RPAREN |
+| condicion  | TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | SEMICOLON, RPAREN |
+| disy       | TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | SEMICOLON, RPAREN |
 | disy_tail  | OR, ε | SEMICOLON, RPAREN |
-| conj       | IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | OR, SEMICOLON, RPAREN |
+| conj       | TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | OR, SEMICOLON, RPAREN |
 | conj_tail  | AND, ε | OR, SEMICOLON, RPAREN |
-| comp       | IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | AND, OR, SEMICOLON, RPAREN |
+| comp       | TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | AND, OR, SEMICOLON, RPAREN |
 | comp_tail  | EQUAL, NOT_EQUAL, LESS, GREATER, LESS_EQUAL, GREATER_EQUAL, ε | AND, OR, SEMICOLON, RPAREN |
-| op_comp    | EQUAL, NOT_EQUAL, LESS, GREATER, LESS_EQUAL, GREATER_EQUAL | IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN |
-| suma       | IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | op_comp, AND, OR, SEMICOLON, RPAREN |
+| op_comp    | EQUAL, NOT_EQUAL, LESS, GREATER, LESS_EQUAL, GREATER_EQUAL | TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN |
+| suma       | TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | op_comp, AND, OR, SEMICOLON, RPAREN |
 | suma_tail  | PLUS, MINUS, ε | op_comp, AND, OR, SEMICOLON, RPAREN |
-| prod       | IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN |
+| prod       | TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN |
 | prod_tail  | STAR, SLASH, ε | PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN |
-| unario     | IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | STAR, SLASH, PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN |
-| primario   | IDENTIFIER, INTEGER, DECIMAL, STRING, LPAREN | STAR, SLASH, PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN |
+| unario     | TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN | STAR, SLASH, PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN |
+| primario   | TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, LPAREN | STAR, SLASH, PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN |
 
 (`op_comp` abrevia los seis operadores relacionales.)
 

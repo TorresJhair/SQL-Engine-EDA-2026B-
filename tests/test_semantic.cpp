@@ -66,6 +66,29 @@ int main() {
         CHECK("WHERE con columna BOOLEAN sola es valido", r.ok);
     }
     {
+        const auto r = run("SELECT * FROM estudiantes WHERE activo = TRUE;", cat);
+        CHECK("comparacion con TRUE valida", r.ok);
+        CHECK("TRUE infiere BOOLEAN", r.stmt.where && r.stmt.where->right &&
+              r.stmt.where->right->kind == sql::AstNode::Kind::BoolLit &&
+              r.stmt.where->right->type == DataType::Boolean);
+    }
+    {
+        const auto r = run("SELECT id FROM estudiantes WHERE FALSE;", cat);
+        CHECK("WHERE con FALSE sola es valido", r.ok);
+    }
+    {
+        const auto r = run("SELECT id FROM estudiantes WHERE TRUE AND activo;", cat);
+        CHECK("TRUE combinado con columna booleana", r.ok);
+    }
+    {
+        const auto r = run("SELECT id FROM estudiantes WHERE TRUE = 1;", cat);
+        CHECK("BOOLEAN = INT rechazado", !r.ok);
+    }
+    {
+        const auto r = run("SELECT id FROM estudiantes WHERE TRUE + 1;", cat);
+        CHECK("BOOLEAN en aritmetica rechazado", !r.ok);
+    }
+    {
         const auto r = run("SELECT id FROM estudiantes WHERE (edad = 1 OR edad = 2) AND activo;", cat);
         CHECK("WHERE con parentesis logicos valido", r.ok);
     }

@@ -8,6 +8,8 @@ const char* tokenTypeName(TokenType t) {
         case TokenType::KEYWORD_WHERE:   return "KEYWORD_WHERE";
         case TokenType::KEYWORD_AND:     return "KEYWORD_AND";
         case TokenType::KEYWORD_OR:      return "KEYWORD_OR";
+        case TokenType::KEYWORD_TRUE:    return "KEYWORD_TRUE";
+        case TokenType::KEYWORD_FALSE:   return "KEYWORD_FALSE";
         case TokenType::IDENTIFIER:      return "IDENTIFIER";
         case TokenType::INTEGER_LITERAL: return "INTEGER_LITERAL";
         case TokenType::DECIMAL_LITERAL: return "DECIMAL_LITERAL";

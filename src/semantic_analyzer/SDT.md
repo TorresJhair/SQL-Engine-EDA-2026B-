@@ -61,6 +61,8 @@ dos formas de proyección que luego se guardan en `SelectStmt`.
 | `primario → INTEGER_LITERAL` | `primario.val` sintetizado | `primario.val = Literal(IntLit, INTEGER_LITERAL)` |
 | `primario → DECIMAL_LITERAL` | `primario.val` sintetizado | `primario.val = Literal(FloatLit, DECIMAL_LITERAL)` |
 | `primario → STRING_LITERAL` | `primario.val` sintetizado | `primario.val = Literal(StringLit, STRING_LITERAL)` |
+| `primario → KEYWORD_TRUE` | `primario.val` sintetizado | `primario.val = Literal(BoolLit, KEYWORD_TRUE)` |
+| `primario → KEYWORD_FALSE` | `primario.val` sintetizado | `primario.val = Literal(BoolLit, KEYWORD_FALSE)` |
 | `primario → LPAREN condicion RPAREN` | `primario.val` sintetizado | `primario.val = condicion.val` (los paréntesis no crean nodo) |
 
 En las colas, cada nueva operación envuelve el acumulador izquierdo y pasa el resultado a
@@ -88,7 +90,8 @@ resuelven posteriormente en `analyze()`.
 El diagrama refleja las tres estructuras declaradas en `ast.hpp`. `SelectStmt` contiene
 cero o más elementos `ProjItem` y una raíz `AstNode` opcional para `WHERE`. Cada `AstNode`
 puede apuntar a hijos `left` y `right` mediante `std::shared_ptr`; el nodo distingue su
-forma con `AstNode::Kind` (`Column`, `IntLit`, `FloatLit`, `StringLit`, `Unary` o `Binary`).
+forma con `AstNode::Kind` (`Column`, `IntLit`, `FloatLit`, `StringLit`, `BoolLit`, `Unary` o
+`Binary`).
 Los tipos de `ProjItem` y `AstNode` comienzan como `DataType::Unknown` y el analizador
 semántico los actualiza al decorar el árbol. `TokenType op` guarda el operador cuando el
 nodo es unario o binario. Las posiciones se almacenan como línea y columna en cada

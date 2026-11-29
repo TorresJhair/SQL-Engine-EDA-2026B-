@@ -33,7 +33,7 @@ digraph AST {
     select [label="{SelectStmt|select_all: bool\lprojection: vector de ProjItem\ltable: string\ltable_line, table_column: int\lwhere: shared_ptr de AstNode\l}", color="#356a9a", fillcolor="#e8f1fb"];
     projection [label="{ProjItem|name: string\lline, column: int\ltype: DataType\lstar_expanded: bool\l}", color="#3d8061", fillcolor="#edf7f2"];
     ast [label="{AstNode|kind: Kind\llexeme: string\lop: TokenType\ltype: DataType\lline, column: int\lleft, right: shared_ptr de AstNode\l}", color="#7556a5", fillcolor="#f3effb"];
-    kinds [label="{Kind|Column\lIntLit · FloatLit · StringLit\lUnary · Binary\l}", shape=note, color="#b17a00", fillcolor="#fff4d6"];
+    kinds [label="{Kind|Column\lIntLit · FloatLit · StringLit\lBoolLit · Unary · Binary\l}", shape=note, color="#b17a00", fillcolor="#fff4d6"];
 
     select -> projection [label="proyección · 0..*", color="#356a9a"];
     select -> ast [label="WHERE · 0..1", color="#356a9a"];

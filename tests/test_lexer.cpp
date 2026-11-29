@@ -138,6 +138,14 @@ int main() {
         CHECK("4. lexema conserva escritura original",
               result.tokens[1].lexeme == "Select");
 
+        auto bools = lex("TRUE FALSE true False trueish false_1");
+        CHECK("4b. TRUE/FALSE son palabras reservadas (case-insensitive)",
+              types(bools) == std::vector<T>({
+                  T::KEYWORD_TRUE, T::KEYWORD_FALSE, T::KEYWORD_TRUE, T::KEYWORD_FALSE,
+                  T::IDENTIFIER, T::IDENTIFIER, T::END_OF_FILE
+              }) && bools.tokens[2].lexeme == "true" &&
+              bools.tokens[4].lexeme == "trueish" && bools.tokens[5].lexeme == "false_1");
+
         auto nonAscii = lex("SELECT diñosáurio FROM tabla;");
         CHECK("4. identificador no ASCII completo genera un error",
               nonAscii.errors.size() == 1 &&

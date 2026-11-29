@@ -15,7 +15,7 @@ namespace sql {
 // En Binary, op distingue aritmetico (+ - * /), comparacion (= <> < > <= >=) y
 // logico (AND, OR). Unary representa la negacion unaria (-) sobre left.
 struct AstNode {
-    enum class Kind { Column, IntLit, FloatLit, StringLit, Unary, Binary };
+    enum class Kind { Column, IntLit, FloatLit, StringLit, BoolLit, Unary, Binary };
 
     Kind kind;
     std::string lexeme;                 // nombre de columna o texto del literal

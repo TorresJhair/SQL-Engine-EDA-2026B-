@@ -69,6 +69,16 @@ int main() {
               s.where->right->kind == K::Unary && s.where->right->op == TokenType::MINUS &&
               s.where->right->left->kind == K::IntLit);
     }
+    {
+        const auto s = build("SELECT a FROM t WHERE a = TRUE OR FALSE;");
+        CHECK("TRUE y FALSE generan BoolLit",
+              s.where && s.where->op == TokenType::KEYWORD_OR &&
+              s.where->left && s.where->left->right &&
+              s.where->left->right->kind == K::BoolLit &&
+              s.where->left->right->lexeme == "TRUE" &&
+              s.where->right && s.where->right->kind == K::BoolLit &&
+              s.where->right->lexeme == "FALSE");
+    }
 
     std::cout << "Resumen: " << passed << " OK, " << failed << " FAIL\n";
     return failed == 0 ? 0 : 1;

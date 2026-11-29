@@ -255,7 +255,7 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;" | ./build/lexer
 # Modo silencioso (solo veredicto ACEPTADA / RECHAZADA con diagnóstico)
 ./build/parser --quiet src/parser_ll1/examples/01_valida_simple.sql
 
-# Volcar las 39 producciones BNF, conjuntos FIRST/FOLLOW y tabla de parseo M[A, a]
+# Volcar las 41 producciones BNF, conjuntos FIRST/FOLLOW y tabla de parseo M[A, a]
 ./build/parser --grammar
 ```
 

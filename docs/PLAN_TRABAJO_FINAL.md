@@ -94,7 +94,8 @@ Cliente_i (TCP) --Hilo i--> Lexer → Parser → Semántico --Sync--> Ejecutor e
    (`ValueKind {Int, VarChar, Float, Bool}`, tags 2/3).
 2. ~~**El AST no tiene `ordinal`**~~ → **resuelto en Fase B** (`AstNode`/`ProjItem.ordinal`,
    decorados por `analyze()`).
-3. **No hay literales booleanos** `TRUE`/`FALSE` (gramática de 39 producciones).
+3. ~~**No hay literales booleanos** `TRUE`/`FALSE`~~ → **resuelto en Fase C**
+   (41 producciones, `BoolLit`).
 4. ~~**El catálogo no conoce ruta física ni columna clave**~~ → **resuelto en Fase B**
    (`heap_path`, `index_path`, `key_ordinal`).
 5. **El pipeline del compilador no es reutilizable** desde el servidor.
@@ -249,7 +250,7 @@ Tareas:
 `ProjItem` y `AstNode`, visibles en el AST decorado. Suites `catalog`, `ast` y `semantic`
 ampliadas; `ctest` 16/16.
 
-### Fase C — Literales `TRUE` / `FALSE`
+### Fase C — Literales `TRUE` / `FALSE` (completada)
 
 **Archivos:** `src/lexer/token.hpp`, `token.cpp`, `lexer.cpp`,
 `src/parser_ll1/grammar.cpp`, `grammar.md`, `src/semantic_analyzer/ast.hpp`,
@@ -266,6 +267,11 @@ Tareas:
 
 **Aceptación:** `SELECT * FROM estudiantes WHERE activo = TRUE;` válida; `--grammar`
 reporta **41 producciones y 0 conflictos**.
+
+**Estado:** completada. `KEYWORD_TRUE`/`KEYWORD_FALSE` en lexer y `tokenTypeName`;
+producciones 40/41 y `allTerminals()`; `AstNode::Kind::BoolLit` tipado como `BOOLEAN` y
+visible en el AST decorado; documentación actualizada. `--grammar`: 41 producciones,
+120 celdas y 0 conflictos; `ctest` 16/16.
 
 ### Fase D — Poblador de datos (3 tablas × ≥1000)
 

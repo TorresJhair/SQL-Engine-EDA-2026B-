@@ -39,6 +39,7 @@ cmake --build build --target parser
 
 # aceptar/rechazar una consulta mostrando la traza de la pila
 echo "SELECT a, b FROM t WHERE a = 1 AND (b > 2 OR c <= 3);" | ./build/parser
+echo "SELECT * FROM estudiantes WHERE activo = TRUE;" | ./build/parser
 ./build/parser consulta.sql        # desde archivo
 ./build/parser --quiet consulta.sql  # sin traza
 

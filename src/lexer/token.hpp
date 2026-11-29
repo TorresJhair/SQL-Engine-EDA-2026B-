@@ -6,6 +6,7 @@ namespace sql {
 enum class TokenType {
     // Palabras reservadas
     KEYWORD_SELECT, KEYWORD_FROM, KEYWORD_WHERE, KEYWORD_AND, KEYWORD_OR,
+    KEYWORD_TRUE, KEYWORD_FALSE,
     // Identificadores y literales
     IDENTIFIER, INTEGER_LITERAL, DECIMAL_LITERAL, STRING_LITERAL,
     // Operadores relacionales

@@ -39,7 +39,8 @@ digraph AstClasses {
       <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7">
         <TR><TD BGCOLOR="#fff4d6"><B>AstNode::Kind</B></TD></TR>
         <TR><TD ALIGN="LEFT">Column · IntLit · FloatLit</TD></TR>
-        <TR><TD ALIGN="LEFT">StringLit · Unary · Binary</TD></TR>
+        <TR><TD ALIGN="LEFT">StringLit · BoolLit · Unary</TD></TR>
+        <TR><TD ALIGN="LEFT">Binary</TD></TR>
       </TABLE>>];
 
     datatype [label=<

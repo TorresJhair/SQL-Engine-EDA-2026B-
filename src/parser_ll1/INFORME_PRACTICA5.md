@@ -98,7 +98,7 @@ El analizador sintáctico consume de forma secuencial y no destructiva los token
 
 | Categoría | Tipos (`TokenType`) | Lexemas reconocidos |
 |---|---|---|
-| **Palabras reservadas** | `KEYWORD_SELECT`, `KEYWORD_FROM`, `KEYWORD_WHERE`, `KEYWORD_AND`, `KEYWORD_OR` | `SELECT`, `FROM`, `WHERE`, `AND`, `OR` (sin distinguir mayúsculas ni minúsculas) |
+| **Palabras reservadas** | `KEYWORD_SELECT`, `KEYWORD_FROM`, `KEYWORD_WHERE`, `KEYWORD_AND`, `KEYWORD_OR`, `KEYWORD_TRUE`, `KEYWORD_FALSE` | `SELECT`, `FROM`, `WHERE`, `AND`, `OR`, `TRUE`, `FALSE` (sin distinguir mayúsculas ni minúsculas) |
 | **Identificadores y literales** | `IDENTIFIER`, `INTEGER_LITERAL`, `DECIMAL_LITERAL`, `STRING_LITERAL` | • `IDENTIFIER`: Nombres de tablas y columnas formados por letras ASCII, dígitos y guion bajo (`[a-zA-Z_][a-zA-Z0-9_]*`), rechazando palabras con caracteres no ASCII.<br>• `INTEGER_LITERAL`: Secuencias de dígitos decimales (ej. `42`, `007`).<br>• `DECIMAL_LITERAL`: Números con punto fraccionario y/o notación científica con signo de exponente (ej. `3.14`, `1e5`, `1e-10`, `2.5E+3`).<br>• `STRING_LITERAL`: Cadenas entre comillas simples con soporte de comilla escapada mediante `''` (ej. `'hola mundo'`, `'it''s'`). |
 | **Operadores relacionales** | `EQUAL`, `NOT_EQUAL`, `LESS`, `GREATER`, `LESS_EQUAL`, `GREATER_EQUAL` | `=`, `<>`, `!=`, `<`, `>`, `<=`, `>=` |
 | **Operadores aritméticos** | `PLUS`, `MINUS`, `SLASH`, `STAR` | `+`, `-`, `/`, `*` (como operador aritmético de multiplicación dentro de expresiones) |
@@ -122,7 +122,7 @@ Para construir un analizador sintáctico predictivo LL(1) determinista, la gram�
   $$\text{Disy (OR)} \to \text{Conj (AND)} \to \text{Comp} \to \text{Suma} \to \text{Prod} \to \text{Unario} \to \text{Primario}$$
   Esto permite que `(a + 1)` descienda de forma natural hasta `suma`, resolviendo la ambigüedad y manteniendo la condición LL(1).
 
-### 5.2. Gramática Formal en Notación BNF (39 Producciones)
+### 5.2. Gramática Formal en Notación BNF (41 Producciones)
 
 Símbolo inicial: `consulta`. El símbolo `$` representa `END_OF_FILE` y $\varepsilon$ la producción vacía.
 
@@ -166,7 +166,12 @@ Símbolo inicial: `consulta`. El símbolo `$` representa `END_OF_FILE` y $\varep
 (37) primario    → DECIMAL_LITERAL
 (38) primario    → STRING_LITERAL
 (39) primario    → LPAREN condicion RPAREN
+(40) primario    → KEYWORD_TRUE
+(41) primario    → KEYWORD_FALSE
 ```
+
+Las producciones (40) y (41) añaden `TRUE`/`FALSE` como palabras reservadas (también en
+minúsculas) sin renumerar las producciones 1–39.
 
 ---
 
@@ -188,20 +193,20 @@ Los conjuntos $\text{FIRST}$ y $\text{FOLLOW}$ fueron calculados algorítmicamen
 | `lista_cols` | No | `{ IDENTIFIER }` | `{ FROM }` |
 | `cols_tail` | **Sí** | `{ COMMA, ε }` | `{ FROM }` |
 | `where_opt` | **Sí** | `{ WHERE, ε }` | `{ SEMICOLON }` |
-| `condicion` | No | `{ IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ SEMICOLON, RPAREN }` |
-| `disy` | No | `{ IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ SEMICOLON, RPAREN }` |
+| `condicion` | No | `{ TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ SEMICOLON, RPAREN }` |
+| `disy` | No | `{ TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ SEMICOLON, RPAREN }` |
 | `disy_tail` | **Sí** | `{ OR, ε }` | `{ SEMICOLON, RPAREN }` |
-| `conj` | No | `{ IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ OR, SEMICOLON, RPAREN }` |
+| `conj` | No | `{ TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ OR, SEMICOLON, RPAREN }` |
 | `conj_tail` | **Sí** | `{ AND, ε }` | `{ OR, SEMICOLON, RPAREN }` |
-| `comp` | No | `{ IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ AND, OR, SEMICOLON, RPAREN }` |
+| `comp` | No | `{ TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ AND, OR, SEMICOLON, RPAREN }` |
 | `comp_tail` | **Sí** | `{ EQUAL, NOT_EQUAL, LESS, GREATER, LESS_EQUAL, GREATER_EQUAL, ε }` | `{ AND, OR, SEMICOLON, RPAREN }` |
-| `op_comp` | No | `{ EQUAL, NOT_EQUAL, LESS, GREATER, LESS_EQUAL, GREATER_EQUAL }` | `{ IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` |
-| `suma` | No | `{ IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ op_comp, AND, OR, SEMICOLON, RPAREN }` |
+| `op_comp` | No | `{ EQUAL, NOT_EQUAL, LESS, GREATER, LESS_EQUAL, GREATER_EQUAL }` | `{ TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` |
+| `suma` | No | `{ TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ op_comp, AND, OR, SEMICOLON, RPAREN }` |
 | `suma_tail` | **Sí** | `{ PLUS, MINUS, ε }` | `{ op_comp, AND, OR, SEMICOLON, RPAREN }` |
-| `prod` | No | `{ IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN }` |
+| `prod` | No | `{ TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN }` |
 | `prod_tail` | **Sí** | `{ STAR, SLASH, ε }` | `{ PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN }` |
-| `unario` | No | `{ IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ STAR, SLASH, PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN }` |
-| `primario` | No | `{ IDENTIFIER, INTEGER, DECIMAL, STRING, LPAREN }` | `{ STAR, SLASH, PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN }` |
+| `unario` | No | `{ TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, MINUS, LPAREN }` | `{ STAR, SLASH, PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN }` |
+| `primario` | No | `{ TRUE, FALSE, IDENTIFIER, INTEGER, DECIMAL, STRING, LPAREN }` | `{ STAR, SLASH, PLUS, MINUS, op_comp, AND, OR, SEMICOLON, RPAREN }` |
 
 *(Donde `op_comp` representa `{ EQUAL, NOT_EQUAL, LESS, GREATER, LESS_EQUAL, GREATER_EQUAL }`).*
 
@@ -251,10 +256,10 @@ debe ser disjunto frente a las producciones alternativas del mismo no terminal.
    - **Intersección:** Todos los pares son mutuamente disjuntos.
 9. **`unario`:**
    - $\text{SELECT}(33: \text{unario} \to \text{MINUS unario}) = \{\text{MINUS}\}$
-   - $\text{SELECT}(34: \text{unario} \to \text{primario}) = \{\text{IDENTIFIER}, \text{INTEGER}, \text{DECIMAL}, \text{STRING}, \text{LPAREN}\}$
+   - $\text{SELECT}(34: \text{unario} \to \text{primario}) = \{\text{TRUE}, \text{FALSE}, \text{IDENTIFIER}, \text{INTEGER}, \text{DECIMAL}, \text{STRING}, \text{LPAREN}\}$
    - **Intersección:** $\{\text{MINUS}\} \cap \{\dots\} = \emptyset$ (Disjuntos).
 10. **`primario`:**
-    - Todas las alternativas inician con un terminal distinto (`IDENTIFIER`, `INTEGER_LITERAL`, `DECIMAL_LITERAL`, `STRING_LITERAL`, `LPAREN`). Intersección dos a dos vacía.
+    - Todas las alternativas inician con un terminal distinto (`KEYWORD_TRUE`, `KEYWORD_FALSE`, `IDENTIFIER`, `INTEGER_LITERAL`, `DECIMAL_LITERAL`, `STRING_LITERAL`, `LPAREN`). Intersección dos a dos vacía.
 
 **Conclusión:**
 $$\text{Total de conflictos LL(1)} = 0$$
@@ -278,14 +283,14 @@ La tabla de parseo $M[A, a]$ asigna a cada par $(\text{No Terminal } A, \text{Te
 | | `KEYWORD_FROM` | `(6) cols_tail -> epsilon` |
 | **`where_opt`** | `KEYWORD_WHERE` | `(7) where_opt -> KEYWORD_WHERE condicion` |
 | | `SEMICOLON` | `(8) where_opt -> epsilon` |
-| **`condicion`** | `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(9) condicion -> disy` |
-| **`disy`** | `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(10) disy -> conj disy_tail` |
+| **`condicion`** | `KEYWORD_TRUE`, `KEYWORD_FALSE`, `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(9) condicion -> disy` |
+| **`disy`** | `KEYWORD_TRUE`, `KEYWORD_FALSE`, `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(10) disy -> conj disy_tail` |
 | **`disy_tail`** | `KEYWORD_OR` | `(11) disy_tail -> KEYWORD_OR conj disy_tail` |
 | | `SEMICOLON`, `RPAREN` | `(12) disy_tail -> epsilon` |
-| **`conj`** | `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(13) conj -> comp conj_tail` |
+| **`conj`** | `KEYWORD_TRUE`, `KEYWORD_FALSE`, `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(13) conj -> comp conj_tail` |
 | **`conj_tail`** | `KEYWORD_AND` | `(14) conj_tail -> KEYWORD_AND comp conj_tail` |
 | | `KEYWORD_OR`, `SEMICOLON`, `RPAREN` | `(15) conj_tail -> epsilon` |
-| **`comp`** | `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(16) comp -> suma comp_tail` |
+| **`comp`** | `KEYWORD_TRUE`, `KEYWORD_FALSE`, `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(16) comp -> suma comp_tail` |
 | **`comp_tail`** | `EQUAL`, `NOT_EQUAL`, `LESS`, `GREATER`, `LESS_EQUAL`, `GREATER_EQUAL` | `(17) comp_tail -> op_comp suma` |
 | | `KEYWORD_AND`, `KEYWORD_OR`, `SEMICOLON`, `RPAREN` | `(18) comp_tail -> epsilon` |
 | **`op_comp`** | `EQUAL` | `(19) op_comp -> EQUAL` |
@@ -294,23 +299,25 @@ La tabla de parseo $M[A, a]$ asigna a cada par $(\text{No Terminal } A, \text{Te
 | | `GREATER` | `(22) op_comp -> GREATER` |
 | | `LESS_EQUAL` | `(23) op_comp -> LESS_EQUAL` |
 | | `GREATER_EQUAL` | `(24) op_comp -> GREATER_EQUAL` |
-| **`suma`** | `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(25) suma -> prod suma_tail` |
+| **`suma`** | `KEYWORD_TRUE`, `KEYWORD_FALSE`, `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(25) suma -> prod suma_tail` |
 | **`suma_tail`** | `PLUS` | `(26) suma_tail -> PLUS prod suma_tail` |
 | | `MINUS` | `(27) suma_tail -> MINUS prod suma_tail` |
 | | `EQUAL`, `NOT_EQUAL`, `LESS`, `GREATER`, `LESS_EQUAL`, `GREATER_EQUAL`, `AND`, `OR`, `;`, `)` | `(28) suma_tail -> epsilon` |
-| **`prod`** | `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(29) prod -> unario prod_tail` |
+| **`prod`** | `KEYWORD_TRUE`, `KEYWORD_FALSE`, `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `MINUS`, `LPAREN` | `(29) prod -> unario prod_tail` |
 | **`prod_tail`** | `STAR` | `(30) prod_tail -> STAR unario prod_tail` |
 | | `SLASH` | `(31) prod_tail -> SLASH unario prod_tail` |
 | | `PLUS`, `MINUS`, `EQUAL`, `NOT_EQUAL`, `LESS`, `GREATER`, `LESS_EQUAL`, `GREATER_EQUAL`, `AND`, `OR`, `;`, `)` | `(32) prod_tail -> epsilon` |
 | **`unario`** | `MINUS` | `(33) unario -> MINUS unario` |
-| | `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `LPAREN` | `(34) unario -> primario` |
+| | `KEYWORD_TRUE`, `KEYWORD_FALSE`, `IDENTIFIER`, `INTEGER`, `DECIMAL`, `STRING`, `LPAREN` | `(34) unario -> primario` |
 | **`primario`** | `IDENTIFIER` | `(35) primario -> IDENTIFIER` |
 | | `INTEGER_LITERAL` | `(36) primario -> INTEGER_LITERAL` |
 | | `DECIMAL_LITERAL` | `(37) primario -> DECIMAL_LITERAL` |
 | | `STRING_LITERAL` | `(38) primario -> STRING_LITERAL` |
 | | `LPAREN` | `(39) primario -> LPAREN condicion RPAREN` |
+| | `KEYWORD_TRUE` | `(40) primario -> KEYWORD_TRUE` |
+| | `KEYWORD_FALSE` | `(41) primario -> KEYWORD_FALSE` |
 
-*(Total: 115 celdas no vacías computadas. La tabla completa se inspecciona con `./build/parser --grammar`).*
+*(Total: 120 celdas no vacías computadas. La tabla completa se inspecciona con `./build/parser --grammar`).*
 
 ---
 
@@ -519,11 +526,11 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;" | ./build/parser
 #### Caso 4: Expresiones mal formadas
 - **Comparación sin lado derecho (`SELECT a FROM t WHERE a = ;`):**
   ```text
-  [ERROR SINTACTICO] linea 1, columna 25: se esperaba uno de {IDENTIFIER, INTEGER_LITERAL, DECIMAL_LITERAL, STRING_LITERAL, MINUS, LPAREN}, se encontro ';' (SEMICOLON)
+  [ERROR SINTACTICO] linea 1, columna 25: se esperaba uno de {KEYWORD_TRUE, KEYWORD_FALSE, IDENTIFIER, INTEGER_LITERAL, DECIMAL_LITERAL, STRING_LITERAL, MINUS, LPAREN}, se encontro ';' (SEMICOLON)
   ```
 - **Operador aritmético sin operando (`SELECT a FROM t WHERE a + > 2;`):**
   ```text
-  [ERROR SINTACTICO] linea 1, columna 27: se esperaba uno de {IDENTIFIER, INTEGER_LITERAL, DECIMAL_LITERAL, STRING_LITERAL, MINUS, LPAREN}, se encontro '>' (GREATER)
+  [ERROR SINTACTICO] linea 1, columna 27: se esperaba uno de {KEYWORD_TRUE, KEYWORD_FALSE, IDENTIFIER, INTEGER_LITERAL, DECIMAL_LITERAL, STRING_LITERAL, MINUS, LPAREN}, se encontro '>' (GREATER)
   ```
 - **Paréntesis sin cerrar (`SELECT a FROM t WHERE (a = 1;`):**
   ```text
@@ -601,7 +608,7 @@ Total Test time (real) = 4.08 sec
 
 ## 12. Conclusiones
 
-1. **Diseño Gramatical Exitoso:** Se diseñó y formalizó una CFG en BNF de 39 producciones libre de recursión izquierda y factorizada. La unificación de condiciones y expresiones a través de la cascada de precedencias resolvió la ambigüedad clásica del paréntesis `(`, demostrando matemáticamente que los conjuntos de selección son disjuntos ($\text{Total de conflictos} = 0$).
+1. **Diseño Gramatical Exitoso:** Se diseñó y formalizó una CFG en BNF de 41 producciones libre de recursión izquierda y factorizada. La unificación de condiciones y expresiones a través de la cascada de precedencias resolvió la ambigüedad clásica del paréntesis `(`, demostrando matemáticamente que los conjuntos de selección son disjuntos ($\text{Total de conflictos} = 0$).
 2. **Implementación Robusta del Algoritmo:** El analizador sintáctico predictivo no recursivo implementado en C++17 mediante una pila explícita (`std::vector<Symbol>`) refleja fielmente el comportamiento de un autómata a pila determinista.
 3. **Ausencia Total de Crash/Panic:** Se garantiza que el software jamás aborte intempestivamente por errores de entrada del usuario. Los desajustes y celdas vacías se gestionan como eventos esperados en el flujo de control, emitiendo diagnósticos precisos y preservando la traza.
 4. **Integración Modular y Desacoplada:** El analizador consume directamente la estructura `LexResult` de la Práctica 4 sin modificaciones destructivas, completando satisfactoriamente la Fase 2 del servidor relacional SQL.

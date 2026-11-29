@@ -51,6 +51,7 @@ public:
             case AstNode::Kind::IntLit:    result = DataType::Int; break;
             case AstNode::Kind::FloatLit:  result = DataType::Float; break;
             case AstNode::Kind::StringLit: result = DataType::Varchar; break;
+            case AstNode::Kind::BoolLit:   result = DataType::Boolean; break;
             case AstNode::Kind::Column: {
                 const Column* col = table_.find(node->lexeme);
                 if (!col) {
@@ -137,6 +138,7 @@ void printNode(const std::shared_ptr<AstNode>& node, int indent, std::ostream& o
         case AstNode::Kind::IntLit:    out << "IntLit " << node->lexeme; break;
         case AstNode::Kind::FloatLit:  out << "FloatLit " << node->lexeme; break;
         case AstNode::Kind::StringLit: out << "StringLit " << node->lexeme; break;
+        case AstNode::Kind::BoolLit:   out << "BoolLit " << node->lexeme; break;
         case AstNode::Kind::Unary:     out << "Unary -"; break;
         case AstNode::Kind::Binary:    out << "Binary " << opSymbol(node->op); break;
     }

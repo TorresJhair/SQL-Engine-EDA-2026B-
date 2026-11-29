@@ -77,6 +77,9 @@ Grammar::Grammar() {
         {NT::Primario, {t(T::DECIMAL_LITERAL)}},
         {NT::Primario, {t(T::STRING_LITERAL)}},
         {NT::Primario, {t(T::LPAREN), n(NT::Condicion), t(T::RPAREN)}},
+        // 40, 41
+        {NT::Primario, {t(T::KEYWORD_TRUE)}},
+        {NT::Primario, {t(T::KEYWORD_FALSE)}},
     };
 
     for (NonTerminal nt : allNonTerminals()) {
@@ -103,6 +106,7 @@ const std::vector<NonTerminal>& Grammar::allNonTerminals() {
 const std::vector<TokenType>& Grammar::allTerminals() {
     static const std::vector<TokenType> kAll = {
         T::KEYWORD_SELECT, T::KEYWORD_FROM, T::KEYWORD_WHERE, T::KEYWORD_AND, T::KEYWORD_OR,
+        T::KEYWORD_TRUE, T::KEYWORD_FALSE,
         T::IDENTIFIER, T::INTEGER_LITERAL, T::DECIMAL_LITERAL, T::STRING_LITERAL,
         T::EQUAL, T::NOT_EQUAL, T::LESS, T::GREATER, T::LESS_EQUAL, T::GREATER_EQUAL,
         T::PLUS, T::MINUS, T::SLASH, T::COMMA, T::SEMICOLON, T::STAR, T::LPAREN, T::RPAREN,
