@@ -44,20 +44,19 @@ posible.
 
 ## Reglas principales
 
-- Palabras reservadas: `SELECT`, `FROM`, `WHERE`, `AND` y `OR`, sin distinguir
-  mayúsculas de minúsculas.
+- Palabras reservadas: `SELECT`, `FROM`, `WHERE`, `AND`, `OR`, `TRUE` y `FALSE`,
+  sin distinguir mayúsculas de minúsculas.
 - Identificadores ASCII formados por letras, dígitos y guion bajo; no pueden
   comenzar con un dígito. Si una palabra contiene caracteres no ASCII, como
   `diñosáurio`, se reporta completa como error y ninguna de sus partes genera
   tokens.
-- Literales enteros, decimales y cadenas entre comillas simples. En una cadena,
-  `''` representa una comilla simple.
-  comenzar con un dígito.
 - Literales enteros, decimales y números en notación científica (`42`, `3.14`,
   `1e5`, `1e-10`). Los operadores `+` y `-` se emiten como tokens separados;
   el signo de un exponente sigue formando parte del literal. Las cadenas se
   escriben entre comillas simples y `''` representa una comilla simple dentro
   de ellas.
+- Booleanos `TRUE` y `FALSE` como `KEYWORD_TRUE`/`KEYWORD_FALSE`, también sin
+  distinguir mayúsculas de minúsculas.
 - Operadores `=`, `<>`, `!=`, `<`, `>`, `<=` y `>=`.
 - Signos `,`, `;`, `*`, `(` y `)`; operadores aritméticos `+`, `-` y `/`.
 - Posiciones de línea y columna con base 1, además de un token final `EOF`.

@@ -84,7 +84,7 @@ El subconjunto del lenguaje SQL abarca las sentencias fundamentales para consult
 3. **Cláusula `WHERE` (opcional):**
    - Comparaciones relacionales completas: `=`, `<>`, `!=`, `<`, `>`, `<=`, `>=`.
    - Operadores lógicos booleanos: `AND` y `OR`.
-   - Soporte para literales tipados: enteros (`INTEGER_LITERAL`), decimales de punto fijo y notación científica (`DECIMAL_LITERAL`), y cadenas de texto delimitadas por comillas simples (`STRING_LITERAL`) con soporte para comillas escapadas `''`.
+   - Soporte para literales tipados: enteros (`INTEGER_LITERAL`), decimales de punto fijo y notación científica (`DECIMAL_LITERAL`), cadenas de texto delimitadas por comillas simples (`STRING_LITERAL`) con soporte para comillas escapadas `''`, y booleanos `TRUE`/`FALSE` (`KEYWORD_TRUE`/`KEYWORD_FALSE`, sin distinguir mayúsculas).
    - Soporte para expresiones aritméticas binarias (`+`, `-`, `*`, `/`) y operador unario de negación (`-`).
    - Agrupación explícita mediante paréntesis `(` y `)`.
 4. **Delimitador explícito de fin de sentencia:**
@@ -526,7 +526,7 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;" | ./build/parser
 #### Caso 4: Expresiones mal formadas
 - **Comparación sin lado derecho (`SELECT a FROM t WHERE a = ;`):**
   ```text
-  [ERROR SINTACTICO] linea 1, columna 25: se esperaba uno de {KEYWORD_TRUE, KEYWORD_FALSE, IDENTIFIER, INTEGER_LITERAL, DECIMAL_LITERAL, STRING_LITERAL, MINUS, LPAREN}, se encontro ';' (SEMICOLON)
+  [ERROR SINTACTICO] linea 1, columna 27: se esperaba uno de {KEYWORD_TRUE, KEYWORD_FALSE, IDENTIFIER, INTEGER_LITERAL, DECIMAL_LITERAL, STRING_LITERAL, MINUS, LPAREN}, se encontro ';' (SEMICOLON)
   ```
 - **Operador aritmético sin operando (`SELECT a FROM t WHERE a + > 2;`):**
   ```text
@@ -534,7 +534,7 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;" | ./build/parser
   ```
 - **Paréntesis sin cerrar (`SELECT a FROM t WHERE (a = 1;`):**
   ```text
-  [ERROR SINTACTICO] linea 1, columna 27: se esperaba RPAREN, se encontro ';' (SEMICOLON)
+  [ERROR SINTACTICO] linea 1, columna 29: se esperaba RPAREN, se encontro ';' (SEMICOLON)
   ```
 
 #### Caso 5: Propagación de errores léxicos
@@ -574,34 +574,40 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;" | ./build/parser
 ```text
 Test project /home/shiarowo/UNSA/EDA/Proyecto/build
       Start  1: value
- 1/13 Test  #1: value ............................   Passed    0.01 sec
+ 1/16 Test  #1: value ............................   Passed    0.01 sec
       Start  2: tuple
- 2/13 Test  #2: tuple ............................   Passed    0.01 sec
+ 2/16 Test  #2: tuple ............................   Passed    0.01 sec
       Start  3: datagen
- 3/13 Test  #3: datagen ..........................   Passed    0.01 sec
+ 3/16 Test  #3: datagen ..........................   Passed    0.01 sec
       Start  4: storage
- 4/13 Test  #4: storage ..........................   Passed    0.02 sec
+ 4/16 Test  #4: storage ..........................   Passed    0.02 sec
       Start  5: tree_printer
- 5/13 Test  #5: tree_printer .....................   Passed    0.01 sec
+ 5/16 Test  #5: tree_printer .....................   Passed    0.01 sec
       Start  6: page_manager
- 6/13 Test  #6: page_manager .....................   Passed    3.56 sec
+ 6/16 Test  #6: page_manager .....................   Passed    3.13 sec
       Start  7: btree_node
- 7/13 Test  #7: btree_node .......................   Passed    0.00 sec
+ 7/16 Test  #7: btree_node .......................   Passed    0.01 sec
       Start  8: btree_write
- 8/13 Test  #8: btree_write ......................   Passed    0.20 sec
+ 8/16 Test  #8: btree_write ......................   Passed    0.19 sec
       Start  9: btree_read
- 9/13 Test  #9: btree_read .......................   Passed    0.18 sec
+ 9/16 Test  #9: btree_read .......................   Passed    0.17 sec
       Start 10: invariants
-10/13 Test #10: invariants .......................   Passed    0.04 sec
+10/16 Test #10: invariants .......................   Passed    0.03 sec
       Start 11: lexer
-11/13 Test #11: lexer ............................   Passed    0.00 sec
+11/16 Test #11: lexer ............................   Passed    0.01 sec
       Start 12: token
-12/13 Test #12: token ............................   Passed    0.00 sec
+12/16 Test #12: token ............................   Passed    0.00 sec
       Start 13: parser
-13/13 Test #13: parser ...........................   Passed    0.03 sec
+13/16 Test #13: parser ...........................   Passed    0.04 sec
+      Start 14: catalog
+14/16 Test #14: catalog ..........................   Passed    0.01 sec
+      Start 15: ast
+15/16 Test #15: ast ..............................   Passed    0.01 sec
+      Start 16: semantic
+16/16 Test #16: semantic .........................   Passed    0.02 sec
 
-100% tests passed, 0 tests failed out of 13
-Total Test time (real) = 4.08 sec
+100% tests passed, 0 tests failed out of 16
+Total Test time (real) = 3.68 sec
 ```
 
 ---

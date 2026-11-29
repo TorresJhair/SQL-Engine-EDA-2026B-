@@ -80,7 +80,7 @@ El AST debe representar:
 - Proyección como `*` o lista ordenada de nombres de columnas.
 - Expresiones como identificadores, literales, negación unaria y operaciones binarias aritméticas.
 - Condiciones como comparaciones y operaciones binarias lógicas (`AND`/`OR`). Los paréntesis solo controlan agrupación y no requieren nodo AST propio.
-- Literales con su clase (entero, decimal o cadena) y lexema original. La cadena puede usar el lexema decodificado que entrega el lexer.
+- Literales con su clase (entero, decimal, cadena o booleano) y lexema original. La cadena puede usar el lexema decodificado que entrega el lexer.
 
 Los nodos de operaciones deben conservar operador e hijos, para que una futura fase pueda evaluar o traducir el árbol. No se valida que los identificadores existan en la tabla ni que los tipos de ambos lados de una operación sean compatibles.
 
@@ -94,7 +94,7 @@ Los nodos de operaciones deben conservar operador e hijos, para que una futura f
 
 ## Pruebas y aceptación
 
-- Aceptar proyección `*` y listas de columnas; consultas con y sin `WHERE`; enteros, decimales, cadenas, identificadores y operadores aritméticos.
+- Aceptar proyección `*` y listas de columnas; consultas con y sin `WHERE`; enteros, decimales, cadenas, booleanos, identificadores y operadores aritméticos.
 - Verificar AST y asociatividad para `a - b - c`, `a / b * c`, precedencia aritmética y `a = 1 OR b = 2 AND c > 3`.
 - Aceptar agrupación aritmética y lógica, incluyendo `(a + 1) > 2` y `(a = 1 OR b = 2) AND c > 0`.
 - Rechazar proyección vacía, comas sin columna, operadores sin operando, comparaciones sin operador o lado derecho, paréntesis sin cerrar, `;` ausente y tokens después del `;`.
@@ -107,7 +107,7 @@ Los nodos de operaciones deben conservar operador e hijos, para que una futura f
 - Se procesa una sentencia `SELECT` por entrada y la tabla se identifica con un único `IDENTIFIER`.
 - La lista de proyección contiene identificadores, sin alias ni expresiones; `*` es la única proyección especial.
 - Las condiciones admiten comparaciones combinadas mediante `AND`/`OR` y paréntesis lógicos.
-- Se aceptan enteros, decimales y cadenas como operandos sintácticos. La semántica y ejecución quedan para otra fase.
+- Se aceptan enteros, decimales, cadenas y booleanos como operandos sintácticos. La semántica y ejecución quedan para otra fase.
 
 ## Fases de implementación
 

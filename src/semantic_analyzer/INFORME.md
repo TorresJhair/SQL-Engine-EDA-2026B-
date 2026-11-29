@@ -131,7 +131,7 @@ expresiones según las producciones de la gramática.
 ![Diagrama de estructuras del AST: SelectStmt, ProjItem y AstNode](figures/ast.png)
 
 `AstNode::type` comienza como `Unknown` y el analizador lo completa durante la inferencia.
-Los nodos incluyen columnas, literales enteros/decimales/cadenas, negación unaria y
+Los nodos incluyen columnas, literales enteros/decimales/cadenas/booleanos, negación unaria y
 operaciones binarias aritméticas, relacionales o lógicas. `SelectStmt` conserva la tabla,
 la proyección y el `WHERE` opcional. El diagrama representa las estructuras reales: el
 código usa un `AstNode` etiquetado mediante `Kind`, no clases derivadas como `ColumnNode` o

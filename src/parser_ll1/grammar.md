@@ -131,7 +131,8 @@ alternativas, los conjuntos de selección son disjuntos (p. ej. en `cols_tail`,
 - La tabla origen es un único `IDENTIFIER`.
 - `WHERE` admite comparaciones (`=`, `<>`/`!=`, `<`, `>`, `<=`, `>=`) combinadas
   con `AND`/`OR` y paréntesis; los operandos pueden ser identificadores, enteros,
-  decimales, cadenas y expresiones aritméticas (`+ - * /`, negación unaria).
+  decimales, cadenas, booleanos (`TRUE`/`FALSE`) y expresiones aritméticas
+  (`+ - * /`, negación unaria).
 - El analizador reconoce sintaxis (acepta/rechaza). No construye AST, no resuelve
   nombres, no valida tipos ni ejecuta la consulta.
 - El lexer acepta `!=` y `<>` y los representa con el mismo terminal `NOT_EQUAL`.
