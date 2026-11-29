@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lexer/token.hpp"
-#include "semantic/catalog.hpp"
+#include "semantic_analyzer/catalog.hpp"
 
 #include <memory>
 #include <string>
@@ -10,7 +10,8 @@
 namespace sql {
 
 // Nodo del Arbol de Sintaxis Abstracta para expresiones y condiciones del WHERE.
-// Queda "decorado" por el analizador semantico con el tipo inferido (campo type).
+// Queda "decorado" por el analizador semantico con el tipo inferido (campo type) y, si es
+// una columna resuelta, con su ordinal en la tabla (campo ordinal).
 // En Binary, op distingue aritmetico (+ - * /), comparacion (= <> < > <= >=) y
 // logico (AND, OR). Unary representa la negacion unaria (-) sobre left.
 struct AstNode {
@@ -20,20 +21,22 @@ struct AstNode {
     std::string lexeme;                 // nombre de columna o texto del literal
     TokenType op = TokenType::END_OF_FILE;
     DataType type = DataType::Unknown;  // decoracion: tipo inferido
+    int ordinal = -1;                   // decoracion: ordinal de la columna resuelta
     int line = 1;
     int column = 1;
     std::shared_ptr<AstNode> left;
     std::shared_ptr<AstNode> right;
 };
 
-// Item de la lista de proyeccion. Tras el analisis, type queda resuelto y, si vino de
-// `SELECT *`, star_expanded es true.
+// Item de la lista de proyeccion. Tras el analisis, type y ordinal quedan resueltos y, si
+// vino de `SELECT *`, star_expanded es true.
 struct ProjItem {
     std::string name;
     int line = 1;
     int column = 1;
     DataType type = DataType::Unknown;
     bool star_expanded = false;
+    int ordinal = -1;                    // decoracion: ordinal en la tabla
 };
 
 // Raiz del AST de una sentencia SELECT.

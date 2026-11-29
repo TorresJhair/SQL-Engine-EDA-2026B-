@@ -141,8 +141,10 @@ código usa un `AstNode` etiquetado mediante `Kind`, no clases derivadas como `C
 
 El catálogo (`Catalog`) indexa tablas con `std::unordered_map`; cada `Table` conserva sus
 columnas en un vector ordenado e incluye otro mapa para localizar columnas por nombre. Las
-búsquedas tienen costo promedio O(1) por tabla y por columna. El ordinal comienza en cero y
-corresponde al orden de inserción, que también se usa al expandir `*`.
+búsquedas tienen costo promedio O(1) por tabla y por columna y no distinguen mayúsculas: las
+claves internas se normalizan a minúsculas y se conserva el nombre canónico para imprimir.
+El ordinal comienza en cero y corresponde al orden de inserción, que también se usa al
+expandir `*`.
 
 **Quién construye y carga la tabla de símbolos:** `Catalog` posee las estructuras que
 almacenan e indexan los metadatos y `Catalog::addColumn()` registra columnas y crea las
@@ -163,10 +165,13 @@ Flujo de construcción y uso:
   `loadCsv()` si se proporciona una ruta CSV.
 - La fuente entrega los metadatos columna por columna mediante `Catalog::addColumn()`.
 - Al procesar la primera columna de una tabla, `addColumn()` accede a `tables_[nombre]`;
-  si la entrada aún no existe, el mapa crea el objeto `Table`. Luego se asigna el nombre de
-  la tabla y se registra esa columna con su ordinal.
+  si la entrada aún no existe, el mapa crea el objeto `Table`. Luego fija el nombre canónico,
+  deriva las rutas relativas `data/<tabla>.db` e `index/<tabla>.db` y registra la columna
+  con su ordinal; si es la primera columna `pk`, fija `key_ordinal`.
 - Las llamadas siguientes para esa tabla encuentran la entrada existente y agregan las
   demás columnas, manteniendo su orden y el índice `by_name`.
+- `Catalog::validate()` comprueba que haya a lo sumo una PK y que la clave sea `INT`;
+  `loadCsv()` rechaza esquemas inconsistentes. `CatalogManager` es un alias de `Catalog`.
 - Con el catálogo poblado, el analizador busca la tabla y después sus columnas. Para
   `SELECT *`, recorre el vector ordenado y conserva el orden ordinal.
 
@@ -181,15 +186,16 @@ El esquema de prueba está disponible en memoria mediante `defaultSchema()` y en
 
 El CSV admite filas `tabla,columna,tipo[,pk]`; se ignoran líneas vacías y comentarios que
 comienzan con `#`. Los tipos reconocidos son `INT`, `FLOAT`, `VARCHAR` y `BOOLEAN`. La
-restricción PK está representada en los metadatos, aunque no se usa para validar `SELECT`.
+columna `pk` define `key_ordinal` (la clave del índice B+), además de quedar en los
+metadatos; el análisis de `SELECT` no la usa para validar la consulta.
 
 ### Identificador lógico de tabla
 
-El nombre registrado de cada tabla es la clave con la que el catálogo la identifica y
-resuelve; el equipo lo interpreta como identificador lógico en esta etapa. El código no
-guarda una ruta física ni un campo de identificador separado porque el análisis no abre
-archivos ni accede a registros. Si el enunciado o el docente espera ese identificador como
-metadato distinto del nombre, este punto requeriría ampliación del catálogo.
+El nombre canónico de cada tabla se conserva para mostrarlo, mientras que la resolución usa
+su versión en minúsculas. Además del identificador lógico, `Table` deriva rutas físicas
+relativas (`data/<tabla>.db` e `index/<tabla>.db`) y `key_ordinal` apunta a la columna PK;
+el analizador no abre esos archivos, pero el motor de ejecución los usará para integrar el
+catálogo con el almacenamiento en disco.
 
 ## 3. Analizador semántico
 
@@ -224,18 +230,17 @@ sus etapas respectivas, antes de invocar al verificador semántico.
 
 | Componente | Responsabilidad |
 |---|---|
-| `src/semantic/catalog.hpp/.cpp` | Tipos, metadatos, búsquedas y carga CSV/esquema por defecto. |
-| `src/semantic/ast.hpp` | Nodos AST, proyección y sentencia `SELECT`. |
-| `src/semantic/ast_builder.hpp/.cpp` | Construcción del AST desde la derivación LL(1), según SDT. |
-| `src/semantic/semantic.hpp/.cpp` | Resolución de nombres, expansión de `*`, inferencia, diagnósticos e impresión. |
-| `src/semantic/semantic_cli.cpp` | Integración de lexer, parser, catálogo y verificador en el ejecutable `semantic`. |
-| `src/semantic/schema.csv` | Catálogo de prueba con tres tablas. |
-| `src/semantic/SDT.md` | Especificación completa de atributos por producción y reglas semánticas. |
+| `src/semantic_analyzer/catalog.hpp/.cpp` | Tipos, metadatos, búsquedas y carga CSV/esquema por defecto. |
+| `src/semantic_analyzer/ast.hpp` | Nodos AST, proyección y sentencia `SELECT`. |
+| `src/semantic_analyzer/ast_builder.hpp/.cpp` | Construcción del AST desde la derivación LL(1), según SDT. |
+| `src/semantic_analyzer/semantic.hpp/.cpp` | Resolución de nombres, expansión de `*`, inferencia, diagnósticos e impresión. |
+| `src/semantic_analyzer/semantic_cli.cpp` | Integración de lexer, parser, catálogo y verificador en el ejecutable `semantic`. |
+| `src/semantic_analyzer/schema.csv` | Catálogo de prueba con tres tablas. |
+| `src/semantic_analyzer/SDT.md` | Especificación completa de atributos por producción y reglas semánticas. |
 
-El código se mantiene en `src/semantic/`, integrado con `src/lexer/` y `src/parser_ll1/`.
-El enunciado menciona `/semantic_analyzer`; en este repositorio el módulo se llama
-`src/semantic/`. Se conserva la separación modular con lexer y parser, aunque la ruta no
-coincide literalmente con la sugerida.
+El código se mantiene en `src/semantic_analyzer/`, integrado con `src/lexer/` y `src/parser_ll1/`.
+La ruta coincide con la sugerida por el enunciado y se conserva la separación modular con lexer
+y parser.
 
 ## 4. Manejo de errores semánticos
 
@@ -260,7 +265,7 @@ varios diagnósticos de la consulta:
    AST decorado.
 
 El registro de un error semántico conserva mensaje, línea y columna. Este fragmento de
-[`semantic.cpp`](semantic/semantic.cpp) muestra cómo se obtiene la ubicación desde el nodo
+[`semantic.cpp`](semantic_analyzer/semantic.cpp) muestra cómo se obtiene la ubicación desde el nodo
 del AST y cómo se reporta una columna que no pertenece a la tabla:
 
 ```cpp
@@ -402,7 +407,7 @@ printf '%s\n' "SELECT nombre, promedio FROM estudiantes WHERE (edad >= 18 OR act
 ### Figura 2 · Expansión del comodín desde CSV
 
 ```sh
-printf '%s\n' "SELECT * FROM estudiantes;" | ./build/semantic --schema src/semantic/schema.csv 2>&1
+printf '%s\n' "SELECT * FROM estudiantes;" | ./build/semantic --schema src/semantic_analyzer/schema.csv 2>&1
 ```
 
 > **Insertar captura aquí.** Mostrar las cinco columnas en orden y sus tipos.

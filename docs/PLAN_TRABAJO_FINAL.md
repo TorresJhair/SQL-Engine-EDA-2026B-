@@ -81,8 +81,8 @@ Cliente_i (TCP) --Hilo i--> Lexer → Parser → Semántico --Sync--> Ejecutor e
 
 | Entregable | Estado | Trabajo |
 |---|---|---|
-| 1. Integración Disco-Catálogo | ~50% | `Value` listo; catálogo físico + adaptador por hilo |
-| 2. Evaluador y Ejecutor AST | 0% | `ExpressionEvaluator`, `QueryExecutor`, ordinales |
+| 1. Integración Disco-Catálogo | ~70% | `Value` y catálogo físico listos; falta adaptador por hilo |
+| 2. Evaluador y Ejecutor AST | ~15% | Ordinales listos; falta `ExpressionEvaluator` y `QueryExecutor` |
 | 3. Servidor TCP concurrente | 0% | `db_server`, `db_client`, protocolo, hilos |
 | 4. Pruebas de carga/concurrencia | 0% | seeder 3×1000+, pruebas concurrentes |
 | 5. Informe y repositorio | ~50% | informe integral + PDF |
@@ -92,10 +92,11 @@ Cliente_i (TCP) --Hilo i--> Lexer → Parser → Semántico --Sync--> Ejecutor e
 
 1. ~~`Value` solo soporta `Int` y `VarChar`~~ → **resuelto en Fase A**
    (`ValueKind {Int, VarChar, Float, Bool}`, tags 2/3).
-2. **El AST no tiene `ordinal`** (`src/semantic_analyzer/ast.hpp`). El ejecutor necesita
-   `Tuple::at(ordinal)`.
+2. ~~**El AST no tiene `ordinal`**~~ → **resuelto en Fase B** (`AstNode`/`ProjItem.ordinal`,
+   decorados por `analyze()`).
 3. **No hay literales booleanos** `TRUE`/`FALSE` (gramática de 39 producciones).
-4. **El catálogo no conoce ruta física ni columna clave** (`catalog.hpp`).
+4. ~~**El catálogo no conoce ruta física ni columna clave**~~ → **resuelto en Fase B**
+   (`heap_path`, `index_path`, `key_ordinal`).
 5. **El pipeline del compilador no es reutilizable** desde el servidor.
 
 ---
@@ -214,7 +215,7 @@ Hecho:
 
 **Aceptación (cumplida):** suite `value` 36 tests / 217 checks / 0 fallos; `ctest` 16/16.
 
-### Fase B — Catálogo físico, ordinales y alineación de estructura
+### Fase B — Catálogo físico, ordinales y alineación de estructura (completada)
 
 **Archivos:** `src/semantic_analyzer/*` (renombrado), `ast.hpp`, `semantic.cpp`,
 `catalog.hpp/.cpp`, `README.md`, `CMakeLists.txt`, `tests/*`,
@@ -241,6 +242,12 @@ Tareas:
 
 **Aceptación:** `SELECT Nombre FROM Estudiantes` valida y la proyección resuelve a
 `ordinal`; el AST decorado muestra `nombre [VARCHAR, #1]`; no quedan includes viejos.
+
+**Estado:** completada. `src/semantic_analyzer/` sin includes viejos; catálogo con
+`heap_path`/`index_path`/`key_ordinal`, `keyColumn()`, `validate()` y alias
+`CatalogManager`; resolución case-insensitive de tablas/columnas; ordinales en
+`ProjItem` y `AstNode`, visibles en el AST decorado. Suites `catalog`, `ast` y `semantic`
+ampliadas; `ctest` 16/16.
 
 ### Fase C — Literales `TRUE` / `FALSE`
 

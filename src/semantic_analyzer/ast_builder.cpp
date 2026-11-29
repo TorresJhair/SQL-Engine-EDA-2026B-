@@ -1,4 +1,4 @@
-#include "semantic/ast_builder.hpp"
+#include "semantic_analyzer/ast_builder.hpp"
 
 #include <cassert>
 
@@ -85,7 +85,7 @@ private:
     void buildListaCols(SelectStmt& stmt) {
         nextProd(NonTerminal::ListaCols);  // IDENTIFIER cols_tail
         const Token id = eat();
-        stmt.projection.push_back({id.lexeme, id.line, id.column, DataType::Unknown, false});
+        stmt.projection.push_back({id.lexeme, id.line, id.column, DataType::Unknown, false, -1});
         buildColsTail(stmt);
     }
     void buildColsTail(SelectStmt& stmt) {
@@ -93,7 +93,7 @@ private:
         if (isEpsilon(p)) return;
         eat();  // COMMA
         const Token id = eat();
-        stmt.projection.push_back({id.lexeme, id.line, id.column, DataType::Unknown, false});
+        stmt.projection.push_back({id.lexeme, id.line, id.column, DataType::Unknown, false, -1});
         buildColsTail(stmt);
     }
     void buildWhereOpt(SelectStmt& stmt) {

@@ -26,7 +26,7 @@ add_library(phase1_core STATIC
   src/bench/Metrics.cpp  src/bench/DataGen.cpp      src/bench/Benchmark.cpp
   src/lexer/token.cpp    src/lexer/lexer.cpp
   src/parser_ll1/grammar.cpp src/parser_ll1/parser.cpp
-  src/semantic/catalog.cpp src/semantic/ast_builder.cpp src/semantic/semantic.cpp
+  src/semantic_analyzer/catalog.cpp src/semantic_analyzer/ast_builder.cpp src/semantic_analyzer/semantic.cpp
 )
 # Fuentes explicitas. NUNCA GLOB: anadir un archivo despues genera conflictos.
 
@@ -48,7 +48,7 @@ target_link_libraries(parser PRIVATE phase1_core)
 # CLI del analizador semantico (Practica 6): lee una consulta SQL, la valida contra el
 # catalogo y, si es valida, imprime el AST decorado con tipos. --schema carga el catalogo
 # desde CSV. Trae su propio main(), por eso NO entra en phase1_core.
-add_executable(semantic src/semantic/semantic_cli.cpp)
+add_executable(semantic src/semantic_analyzer/semantic_cli.cpp)
 target_link_libraries(semantic PRIVATE phase1_core)
 
 add_executable(tests

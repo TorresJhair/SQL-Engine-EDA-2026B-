@@ -1,4 +1,4 @@
-#include "semantic/semantic.hpp"
+#include "semantic_analyzer/semantic.hpp"
 
 #include <unordered_set>
 
@@ -58,6 +58,7 @@ public:
                                     table_.name + "'");
                 } else {
                     result = col->type;
+                    node->ordinal = col->ordinal;
                 }
                 break;
             }
@@ -139,7 +140,11 @@ void printNode(const std::shared_ptr<AstNode>& node, int indent, std::ostream& o
         case AstNode::Kind::Unary:     out << "Unary -"; break;
         case AstNode::Kind::Binary:    out << "Binary " << opSymbol(node->op); break;
     }
-    out << " [" << dataTypeName(node->type) << "]\n";
+    out << " [" << dataTypeName(node->type);
+    if (node->kind == AstNode::Kind::Column && node->ordinal >= 0) {
+        out << ", #" << node->ordinal;
+    }
+    out << "]\n";
     printNode(node->left, indent + 1, out);
     printNode(node->right, indent + 1, out);
 }
@@ -158,12 +163,14 @@ SemResult analyze(SelectStmt stmt, const Catalog& catalog) {
         result.ok = false;
         return result;
     }
+    stmt.table = table->name;  // nombre canonico tras resolver sin distinguir mayusculas
 
     // 2. Proyeccion: expansion de `*` o resolucion de columnas + duplicados.
     if (stmt.select_all) {
         stmt.projection.clear();
         for (const Column& c : table->columns) {
-            stmt.projection.push_back({c.name, stmt.table_line, stmt.table_column, c.type, true});
+            stmt.projection.push_back(
+                {c.name, stmt.table_line, stmt.table_column, c.type, true, c.ordinal});
         }
     } else {
         std::unordered_set<std::string> seen;
@@ -175,7 +182,9 @@ SemResult analyze(SelectStmt stmt, const Catalog& catalog) {
                                               item.line, item.column, false});
                 continue;
             }
+            item.name = col->name;  // nombre canonico
             item.type = col->type;
+            item.ordinal = col->ordinal;
             if (!seen.insert(item.name).second) {
                 result.diagnostics.push_back({"columna '" + item.name +
                                                   "' repetida en la proyeccion",
@@ -208,7 +217,8 @@ void printDecoratedAst(const SelectStmt& stmt, std::ostream& out) {
     out << "SelectStmt\n";
     out << "  proyeccion" << (stmt.select_all ? " (SELECT * expandido)" : "") << ":\n";
     for (const ProjItem& item : stmt.projection) {
-        out << "    " << item.name << " [" << dataTypeName(item.type) << "]\n";
+        out << "    " << item.name << " [" << dataTypeName(item.type) << ", #" << item.ordinal
+            << "]\n";
     }
     out << "  from: " << stmt.table << "\n";
     if (stmt.where) {

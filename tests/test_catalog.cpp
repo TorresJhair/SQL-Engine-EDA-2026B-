@@ -1,8 +1,9 @@
-#include "semantic/catalog.hpp"
+#include "semantic_analyzer/catalog.hpp"
 
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 
 namespace {
@@ -38,6 +39,45 @@ int main() {
               est->columns[0].pk && est->columns[0].ordinal == 0);
         CHECK("orden ordinal preservado (nombre en 1)", est->columns[1].name == "nombre");
         CHECK("columna inexistente da nullptr", est->find("telefono") == nullptr);
+        CHECK("rutas fisicas derivadas", est->heap_path == "data/estudiantes.db" &&
+              est->index_path == "index/estudiantes.db");
+        CHECK("PK define key_ordinal y keyColumn", est->key_ordinal == 0 &&
+              est->keyColumn() && est->keyColumn()->name == "id");
+        CHECK("tabla case-insensitive", c.find("ESTUDIANTES") == est &&
+              c.find("Estudiantes") == est);
+        CHECK("columna case-insensitive", est->find("EDAD") &&
+              est->find("EDAD")->ordinal == 2 && est->find("Edad") == est->find("edad"));
+        CHECK("esquema por defecto consistente", c.validate().empty());
+    }
+
+    {
+        const sql::CatalogManager alias = sql::defaultSchema();
+        CHECK("alias CatalogManager disponible", alias.size() == 3);
+    }
+
+    {
+        sql::Catalog c2;
+        c2.addColumn("t", "nombre", DataType::Varchar);
+        c2.addColumn("t", "id", DataType::Int, true);
+        const sql::Table* t = c2.find("T");
+        CHECK("PK no primera define key_ordinal", t && t->key_ordinal == 1 &&
+              t->keyColumn() && t->keyColumn()->name == "id");
+        CHECK("rutas fisicas derivadas en minusculas", t &&
+              t->heap_path == "data/t.db" && t->index_path == "index/t.db");
+        CHECK("esquema con PK no primera es valido", c2.validate().empty());
+    }
+    {
+        sql::Catalog c3;
+        c3.addColumn("sin_pk", "a", DataType::Int);
+        const sql::Table* t = c3.find("sin_pk");
+        CHECK("tabla sin PK no tiene indice", t && t->key_ordinal == -1 &&
+              t->keyColumn() == nullptr && c3.validate().empty());
+    }
+    {
+        sql::Catalog c4;
+        c4.addColumn("doble", "a", DataType::Int, true);
+        c4.addColumn("doble", "b", DataType::Int, true);
+        CHECK("dos PK hacen inconsistente el esquema", !c4.validate().empty());
     }
 
     // Carga desde CSV temporal.
@@ -45,9 +85,9 @@ int main() {
     {
         std::ofstream f(path);
         f << "# comentario\n\n";
-        f << "ventas,id,INT,pk\n";
-        f << "ventas,monto,FLOAT\n";
-        f << "ventas,cliente,VARCHAR\n";
+        f << "Ventas,ID,INT,pk\n";
+        f << "Ventas,Monto,FLOAT\n";
+        f << "Ventas,Cliente,VARCHAR\n";
     }
     const sql::Catalog csv = sql::loadCsv(path);
     const sql::Table* ventas = csv.find("ventas");
@@ -57,8 +97,31 @@ int main() {
         CHECK("CSV: monto es FLOAT", ventas->find("monto") &&
               ventas->find("monto")->type == DataType::Float);
         CHECK("CSV: id es PK", ventas->find("id") && ventas->find("id")->pk);
+        CHECK("CSV: resolucion case-insensitive", csv.find("VENTAS") == ventas &&
+              ventas->find("MONTO") != nullptr);
+        CHECK("CSV: nombre canonico preservado", ventas->name == "Ventas" &&
+              ventas->columns[0].name == "ID");
+        CHECK("CSV: key_ordinal y ruta heap", ventas->key_ordinal == 0 &&
+              ventas->heap_path == "data/ventas.db");
+        CHECK("CSV: esquema consistente", csv.validate().empty());
     }
     std::remove(path.c_str());
+
+    {
+        const std::string bad = "catalog_bad_tmp.csv";
+        {
+            std::ofstream f(bad);
+            f << "t,nombre,VARCHAR,pk\n";
+        }
+        bool threw = false;
+        try {
+            (void)sql::loadCsv(bad);
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        CHECK("CSV: PK no INT rechazada", threw);
+        std::remove(bad.c_str());
+    }
 
     // Tipo desde nombre (case-insensitive).
     CHECK("dataTypeFromName varchar", sql::dataTypeFromName("varchar") == DataType::Varchar);

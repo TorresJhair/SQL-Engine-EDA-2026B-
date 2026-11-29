@@ -33,10 +33,18 @@ de `src/parser_ll1/`.
 
 ## Catálogo (tabla de símbolos)
 
-`Catalog` almacena tablas en un `unordered_map`. Cada `Table` conserva las columnas en un
-vector ordinal y un índice `by_name` para buscarlas por nombre. `Catalog::addColumn()` crea
-la tabla cuando registra su primera columna, asigna el ordinal y mantiene ambos índices.
-Las búsquedas de tabla y columna tienen costo promedio O(1).
+`Catalog` almacena tablas en un `unordered_map` con clave en minúsculas, por lo que tanto
+tablas como columnas se resuelven sin distinguir mayúsculas (`SELECT Nombre FROM
+Estudiantes` es válido). Cada `Table` conserva las columnas en un vector ordinal y un
+índice `by_name` (también en minúsculas) para buscarlas en O(1) promedio. `addColumn()`
+crea la tabla cuando registra su primera columna, asigna el ordinal, deriva las rutas
+físicas `data/<tabla>.db` e `index/<tabla>.db` y marca `key_ordinal` con la primera
+columna `pk`. `Catalog::validate()` comprueba que haya a lo sumo una PK y que la clave
+sea `INT`; `loadCsv()` rechaza esquemas inconsistentes. `CatalogManager` es un alias de
+`Catalog`.
+
+El AST decorado conserva el `ordinal` de cada columna resuelta (en `ProjItem` y en los
+nodos `Column` de `WHERE`), además del nombre canónico y el tipo inferido.
 
 El esquema de prueba de `defaultSchema()` está definido en código e incluye `estudiantes`,
 `cursos` y `matriculas`. También se puede cargar otro esquema desde un CSV con filas
@@ -66,7 +74,7 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad > 18 AND activo;" | ./buil
 echo "SELECT * FROM estudiantes;" | ./build/semantic
 
 # Lee el esquema desde un CSV y la consulta desde un archivo.
-./build/semantic --schema src/semantic/schema.csv consulta.sql
+./build/semantic --schema src/semantic_analyzer/schema.csv consulta.sql
 ```
 
 El CLI acepta SQL desde un archivo o desde la entrada estándar. Si una consulta falla,

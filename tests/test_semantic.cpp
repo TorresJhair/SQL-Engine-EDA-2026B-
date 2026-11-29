@@ -1,7 +1,7 @@
 #include "lexer/lexer.hpp"
 #include "parser_ll1/parser.hpp"
-#include "semantic/ast_builder.hpp"
-#include "semantic/semantic.hpp"
+#include "semantic_analyzer/ast_builder.hpp"
+#include "semantic_analyzer/semantic.hpp"
 
 #include <iostream>
 #include <string>
@@ -41,8 +41,20 @@ int main() {
               r.ok && r.stmt.projection.size() == 5);
         CHECK("expansion en orden ordinal con tipos",
               r.stmt.projection[0].name == "id" && r.stmt.projection[0].type == DataType::Int &&
+              r.stmt.projection[0].ordinal == 0 &&
               r.stmt.projection[4].name == "activo" &&
-              r.stmt.projection[4].type == DataType::Boolean);
+              r.stmt.projection[4].type == DataType::Boolean &&
+              r.stmt.projection[4].ordinal == 4);
+    }
+    {
+        const auto r = run("SELECT Nombre, EDAD FROM Estudiantes WHERE EDAD > 18;", cat);
+        CHECK("resolucion case-insensitive valida", r.ok);
+        CHECK("tabla canonica en el AST", r.stmt.table == "estudiantes");
+        CHECK("proyeccion canonica con ordinales",
+              r.stmt.projection[0].name == "nombre" && r.stmt.projection[0].ordinal == 1 &&
+              r.stmt.projection[1].name == "edad" && r.stmt.projection[1].ordinal == 2);
+        CHECK("columna del WHERE decorada con ordinal",
+              r.stmt.where && r.stmt.where->left && r.stmt.where->left->ordinal == 2);
     }
     {
         const auto r = run("SELECT nombre FROM estudiantes WHERE edad > 18 AND promedio >= 3.5;", cat);
@@ -103,6 +115,12 @@ int main() {
         bool has_warning = false;
         for (const auto& d : r.diagnostics) if (d.warning) has_warning = true;
         CHECK("columna repetida: advierte pero sigue valida", r.ok && has_warning);
+    }
+    {
+        const auto r = run("SELECT id, ID FROM estudiantes;", cat);
+        bool has_warning = false;
+        for (const auto& d : r.diagnostics) if (d.warning) has_warning = true;
+        CHECK("duplicado case-insensitive advertido", r.ok && has_warning);
     }
 
     std::cout << "Resumen: " << passed << " OK, " << failed << " FAIL\n";

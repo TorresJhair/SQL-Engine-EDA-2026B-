@@ -1,6 +1,6 @@
 #include "lexer/lexer.hpp"
 #include "parser_ll1/parser.hpp"
-#include "semantic/ast_builder.hpp"
+#include "semantic_analyzer/ast_builder.hpp"
 
 #include <iostream>
 #include <string>
@@ -33,6 +33,7 @@ int main() {
         CHECK("tabla y sin where", s.table == "estudiantes" && !s.where);
         CHECK("posicion de columna registrada", s.projection[0].line == 1 &&
               s.projection[0].column >= 1);
+        CHECK("builder deja el ordinal sin resolver", s.projection[0].ordinal == -1);
     }
     {
         const auto s = build("SELECT * FROM cursos;");
