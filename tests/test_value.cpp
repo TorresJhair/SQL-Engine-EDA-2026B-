@@ -9,6 +9,7 @@
 #include "common/Types.h"
 #include "storage/Value.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -284,6 +285,171 @@ TEST(value, el_varchar_vacio_tambien_avanza_3) {
     CHECK(w.deserialize(p, end, w) == Status::Ok);
     CHECK_EQ(w.asInt(), 9);
     CHECK_EQ(p, end);
+}
+
+// --- FLOAT (tag 2) y BOOL (tag 3) ----------------------------------------
+// Tipos agregados para el motor de ejecucion del trabajo final. El formato sigue la
+// misma cabecera [tag:u8][len:u16] y se comparan bytes, no solo el round-trip.
+TEST(value, float_serialized_size_es_11) {
+    // 3 B de cabecera + 8 B IEEE-754.
+    CHECK_EQ(Value(0.0).serializedSize(), size_t(11));
+    CHECK_EQ(Value(1.5).serializedSize(), size_t(11));
+    CHECK_EQ(Value(-3.25).serializedSize(), size_t(11));
+}
+
+TEST(value, bool_serialized_size_es_4) {
+    // 3 B de cabecera + 1 B de dato.
+    CHECK_EQ(Value(true).serializedSize(), size_t(4));
+    CHECK_EQ(Value(false).serializedSize(), size_t(4));
+}
+
+TEST(value, float_son_los_bytes_ieee754_little_endian) {
+    // 1.5 = 0x3FF8000000000000 en IEEE-754 de doble precision.
+    const std::vector<uint8_t> b = ser(Value(1.5));
+    CHECK_EQ(b.size(), size_t(11));
+    CHECK_EQ(int(b[0]), 2);        // tag 2 = FLOAT
+    CHECK_EQ(int(b[1]), 8);        // len = 8, byte bajo
+    CHECK_EQ(int(b[2]), 0);        // len = 8, byte alto
+    CHECK_EQ(int(b[3]), 0x00);     // 0x3FF8000000000000 en little-endian
+    CHECK_EQ(int(b[4]), 0x00);
+    CHECK_EQ(int(b[5]), 0x00);
+    CHECK_EQ(int(b[6]), 0x00);
+    CHECK_EQ(int(b[7]), 0x00);
+    CHECK_EQ(int(b[8]), 0x00);
+    CHECK_EQ(int(b[9]), 0xF8);
+    CHECK_EQ(int(b[10]), 0x3F);
+}
+
+TEST(value, float_negativo_conserva_el_bit_de_signo) {
+    // -1.5 = 0xBFF8000000000000: el ultimo byte cambia de 0x3F a 0xBF.
+    const std::vector<uint8_t> b = ser(Value(-1.5));
+    CHECK_EQ(int(b[0]), 2);
+    CHECK_EQ(int(b[1]), 8);
+    CHECK_EQ(int(b[9]), 0xF8);
+    CHECK_EQ(int(b[10]), 0xBF);
+}
+
+TEST(value, bool_son_los_bytes_0_y_1) {
+    const std::vector<uint8_t> t = ser(Value(true));
+    CHECK_EQ(t.size(), size_t(4));
+    CHECK_EQ(int(t[0]), 3);        // tag 3 = BOOL
+    CHECK_EQ(int(t[1]), 1);        // len = 1
+    CHECK_EQ(int(t[2]), 0);
+    CHECK_EQ(int(t[3]), 1);
+
+    const std::vector<uint8_t> f = ser(Value(false));
+    CHECK_EQ(f.size(), size_t(4));
+    CHECK_EQ(int(f[0]), 3);
+    CHECK_EQ(int(f[1]), 1);
+    CHECK_EQ(int(f[2]), 0);
+    CHECK_EQ(int(f[3]), 0);
+}
+
+TEST(value, float_round_trip) {
+    const double casos[] = {0.0, 1.5, -1.5, 42.25, 3.141592653589793, 1e300};
+    for (double c : casos) {
+        const std::vector<uint8_t> b = ser(Value(c));
+        const uint8_t*             p = b.data();
+        const uint8_t*             end = b.data() + b.size();
+        Value                      v(0);
+        CHECK(v.deserialize(p, end, v) == Status::Ok);
+        CHECK(v.kind() == ValueKind::Float);
+        CHECK_EQ(v.asFloat(), c);
+        CHECK_EQ(p, end);
+    }
+}
+
+TEST(value, bool_round_trip) {
+    for (bool c : {false, true}) {
+        const std::vector<uint8_t> b = ser(Value(c));
+        const uint8_t*             p = b.data();
+        const uint8_t*             end = b.data() + b.size();
+        Value                      v(0);
+        CHECK(v.deserialize(p, end, v) == Status::Ok);
+        CHECK(v.kind() == ValueKind::Bool);
+        CHECK_EQ(v.asBool(), c);
+        CHECK_EQ(p, end);
+    }
+}
+
+TEST(value, float_y_bool_no_se_confunden_con_int) {
+    CHECK(Value(1).kind() == ValueKind::Int);
+    CHECK(Value(1.0).kind() == ValueKind::Float);
+    CHECK(Value(1.5f).kind() == ValueKind::Float);  // float promueve a double
+    CHECK(Value(true).kind() == ValueKind::Bool);
+    CHECK(Value(false).kind() == ValueKind::Bool);
+}
+
+TEST(value, un_literal_de_cadena_no_cae_en_el_constructor_de_bool) {
+    // Sin el constructor Value(const char*), "hola" elegiria const char* -> bool (conversion
+    // estandar) antes que std::string (conversion definida por el usuario): quedaria Bool.
+    const Value v("hola");
+    CHECK(v.kind() == ValueKind::VarChar);
+    CHECK_EQ(v.asVarChar(), std::string("hola"));
+}
+
+TEST(value, float_con_len_distinto_de_8_da_corrupt) {
+    const std::vector<uint8_t> b = {2, 4, 0, 1, 2, 3, 4};  // tag 2, len 4
+    const uint8_t*             p = b.data();
+    Value                      v(0);
+    CHECK(v.deserialize(p, b.data() + b.size(), v) == Status::Corrupt);
+}
+
+TEST(value, bool_con_len_distinto_de_1_da_corrupt) {
+    const std::vector<uint8_t> b = {3, 2, 0, 1, 0};  // tag 3, len 2
+    const uint8_t*             p = b.data();
+    Value                      v(0);
+    CHECK(v.deserialize(p, b.data() + b.size(), v) == Status::Corrupt);
+}
+
+TEST(value, los_cuatro_tipos_se_encadenan_en_el_mismo_buffer) {
+    std::vector<uint8_t> b;
+    Value(7).serializeTo(b);
+    Value(2.5).serializeTo(b);
+    Value(true).serializeTo(b);
+    Value(std::string("ok")).serializeTo(b);
+
+    const uint8_t* p = b.data();
+    const uint8_t* end = b.data() + b.size();
+    Value a(0), c(0), d(0), e(0);
+    CHECK(a.deserialize(p, end, a) == Status::Ok);
+    CHECK_EQ(a.asInt(), 7);
+    CHECK(c.deserialize(p, end, c) == Status::Ok);
+    CHECK_EQ(c.asFloat(), 2.5);
+    CHECK(d.deserialize(p, end, d) == Status::Ok);
+    CHECK_EQ(d.asBool(), true);
+    CHECK(e.deserialize(p, end, e) == Status::Ok);
+    CHECK_EQ(e.asVarChar(), std::string("ok"));
+    CHECK_EQ(p, end);
+}
+
+TEST(value, un_entero_de_cualquier_ancho_es_int_y_no_ambiguo) {
+    // Sin el constructor plantilla, Value(0u), Value(size_t) o Value(1L) serian ambiguos
+    // entre int32_t, double y bool: el seeder escribia Value(i) con i de tipo size_t.
+    const Value a(static_cast<std::size_t>(7));
+    const Value b(7u);
+    const Value c(7L);
+    const Value d(static_cast<std::int64_t>(7));
+    CHECK(a.kind() == ValueKind::Int);
+    CHECK(b.kind() == ValueKind::Int);
+    CHECK(c.kind() == ValueKind::Int);
+    CHECK(d.kind() == ValueKind::Int);
+    CHECK_EQ(a.asInt(), 7);
+    CHECK_EQ(b.asInt(), 7);
+    CHECK_EQ(c.asInt(), 7);
+    CHECK_EQ(d.asInt(), 7);
+    // bool sigue siendo Bool: la plantilla lo excluye.
+    CHECK(Value(true).kind() == ValueKind::Bool);
+    CHECK(Value(7).kind() == ValueKind::Int);
+    CHECK(Value(7.0).kind() == ValueKind::Float);
+}
+
+TEST(value, buffer_nulo_da_corrupt_sin_aritmetica_indefinida) {
+    // end y p nulos: el chequeo va antes de restar punteros (el test historico
+    // buffer_vacio_da_corrupt ya usaba p = p = nullptr y dependia de esto).
+    const uint8_t* p = nullptr;
+    Value          v(0);
+    CHECK(v.deserialize(p, nullptr, v) == Status::Corrupt);
 }
 
 namespace suites {
