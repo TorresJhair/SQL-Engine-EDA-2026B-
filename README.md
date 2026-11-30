@@ -259,21 +259,45 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;" | ./build/lexer
 ./build/parser --grammar
 ```
 
+### Poblador de datos (Fase D)
+
+`db_seed` genera las tablas del catálogo (por defecto `estudiantes`, `cursos` y
+`matriculas`) con claves únicas, heaps e índices B+ listos para el servidor:
+
+```bash
+cmake --build build --target db_seed
+
+# 1000 filas por tabla en ./data e ./index
+./build/db_seed --data-dir . --rows 1000 --page-size 4096
+
+# Reconstruir desde cero (borra data/ e index/)
+./build/db_seed --reset
+
+# Usar otro catálogo CSV y otra ubicación
+./build/db_seed --data-dir /tmp/eda --schema ruta/al/catalogo.csv --rows 2000
+```
+
+El manifiesto `data/manifest.txt` registra `format_version`, `page_size`, `rows` y la
+clave indexada de cada tabla. Sin `--reset`, si ya hay datos, el programa aborta sin
+duplicarlos.
+
 ## 3. Correr los tests
 
 ```bash
-ctest --test-dir build --output-on-failure     # las 13 suites
+ctest --test-dir build --output-on-failure     # las 17 suites
 ctest --test-dir build -R storage              # una sola suite de almacenamiento
 ctest --test-dir build -R "parser|lexer|token" # suites de la Fase 2
 ./build/tests --suite storage                  # igual, sin ctest
 ./build/test_parser                            # tests del parser LL(1)
 ./build/test_lexer                             # tests del analizador léxico
+./build/test_seeder                            # tests del poblador
 ```
 
 Hay un `add_test` por suite, así que una suite roja se ve sola en el informe en vez de
-desaparecer dentro de un "los tests fallan". Las trece suites son:
+desaparecer dentro de un "los tests fallan". Las 17 suites son:
 - **Fase 1 (Almacenamiento e Índices):** `value`, `tuple`, `datagen`, `storage`, `tree_printer`, `page_manager`, `btree_node`, `btree_write`, `btree_read` e `invariants`.
-- **Fase 2 (Léxico y Sintáctico):** `lexer`, `token` y `parser`.
+- **Fase 2 (Léxico, Sintáctico y Semántico):** `lexer`, `token`, `parser`, `catalog`, `ast` y `semantic`.
+- **Fase D (Poblador):** `seeder`.
 
 Dos reglas del harness que no son arbitrarias:
 

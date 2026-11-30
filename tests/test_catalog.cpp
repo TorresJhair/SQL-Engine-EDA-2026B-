@@ -5,6 +5,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 int passed = 0;
@@ -22,6 +23,11 @@ int main() {
     // Esquema en memoria.
     const sql::Catalog c = sql::defaultSchema();
     CHECK("3 tablas en el esquema por defecto", c.size() == 3);
+
+    const std::vector<const sql::Table*> tables = c.tables();
+    CHECK("tables() devuelve las 3 tablas en orden determinista",
+          tables.size() == 3 && tables[0]->name == "cursos" &&
+          tables[1]->name == "estudiantes" && tables[2]->name == "matriculas");
 
     const sql::Table* est = c.find("estudiantes");
     CHECK("tabla estudiantes existe", est != nullptr);

@@ -27,6 +27,7 @@ add_library(phase1_core STATIC
   src/lexer/token.cpp    src/lexer/lexer.cpp
   src/parser_ll1/grammar.cpp src/parser_ll1/parser.cpp
   src/semantic_analyzer/catalog.cpp src/semantic_analyzer/ast_builder.cpp src/semantic_analyzer/semantic.cpp
+  src/execution_engine/seeder.cpp
 )
 # Fuentes explicitas. NUNCA GLOB: anadir un archivo despues genera conflictos.
 
@@ -50,6 +51,10 @@ target_link_libraries(parser PRIVATE phase1_core)
 # desde CSV. Trae su propio main(), por eso NO entra en phase1_core.
 add_executable(semantic src/semantic_analyzer/semantic_cli.cpp)
 target_link_libraries(semantic PRIVATE phase1_core)
+
+# Poblador del trabajo final: crea data/ e index/ para todas las tablas del catalogo.
+add_executable(db_seed src/execution_engine/db_seed.cpp)
+target_link_libraries(db_seed PRIVATE phase1_core)
 
 add_executable(tests
   tests/test_main.cpp
@@ -78,6 +83,8 @@ add_executable(test_ast tests/test_ast.cpp)
 target_link_libraries(test_ast PRIVATE phase1_core)
 add_executable(test_semantic tests/test_semantic.cpp)
 target_link_libraries(test_semantic PRIVATE phase1_core)
+add_executable(test_seeder tests/test_seeder.cpp)
+target_link_libraries(test_seeder PRIVATE phase1_core)
 
 target_include_directories(phase1_core PUBLIC src)
 target_include_directories(tests   PRIVATE tests)
@@ -99,3 +106,4 @@ add_test(NAME parser        COMMAND test_parser)
 add_test(NAME catalog       COMMAND test_catalog)
 add_test(NAME ast           COMMAND test_ast)
 add_test(NAME semantic      COMMAND test_semantic)
+add_test(NAME seeder        COMMAND test_seeder)

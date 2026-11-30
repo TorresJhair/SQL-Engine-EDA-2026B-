@@ -78,6 +78,16 @@ const Table* Catalog::find(const std::string& table) const {
     return it == tables_.end() ? nullptr : &it->second;
 }
 
+std::vector<const Table*> Catalog::tables() const {
+    std::vector<const Table*> out;
+    out.reserve(tables_.size());
+    for (const auto& entry : tables_) out.push_back(&entry.second);
+    std::sort(out.begin(), out.end(), [](const Table* a, const Table* b) {
+        return toLower(a->name) < toLower(b->name);
+    });
+    return out;
+}
+
 std::vector<std::string> Catalog::validate() const {
     std::vector<std::string> problems;
     for (const auto& entry : tables_) {

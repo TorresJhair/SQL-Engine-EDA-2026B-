@@ -273,7 +273,7 @@ producciones 40/41 y `allTerminals()`; `AstNode::Kind::BoolLit` tipado como `BOO
 visible en el AST decorado; documentación actualizada. `--grammar`: 41 producciones,
 120 celdas y 0 conflictos; `ctest` 16/16.
 
-### Fase D — Poblador de datos (3 tablas × ≥1000)
+### Fase D — Poblador de datos (3 tablas × ≥1000) (completada)
 
 **Archivos:** `src/execution_engine/seeder.hpp/.cpp`, `db_seed.cpp`,
 `CMakeLists.txt`, `tests/test_seeder.cpp`.
@@ -295,6 +295,12 @@ Tareas:
 
 **Aceptación:** `db_seed` deja 3 tablas × ≥1000 registros e índices válidos; re-ejecutar
 sin `--reset` no duplica; con `--reset` reconstruye.
+
+**Estado:** completada. `db_seed` puebla las 3 tablas del esquema por defecto (1000 filas
+por tabla con page size 4096), escribe heaps, índices B+ y `data/manifest.txt`, valida
+`recordCount`, `BTree::size()` y una búsqueda de control. Sin `--reset` aborta si ya hay
+datos; con `--reset` borra `data/` e `index/`. La suite `seeder` cubre 1000 filas,
+re-ejecución, reset, determinismo y un catálogo CSV alternativo; `ctest` 17/17.
 
 ### Fase E — Compilador reutilizable + motor de ejecución
 
