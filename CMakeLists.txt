@@ -27,6 +27,10 @@ add_library(phase1_core STATIC
   src/lexer/token.cpp    src/lexer/lexer.cpp
   src/parser_ll1/grammar.cpp src/parser_ll1/parser.cpp
   src/semantic_analyzer/catalog.cpp src/semantic_analyzer/ast_builder.cpp src/semantic_analyzer/semantic.cpp
+  src/semantic_analyzer/pipeline.cpp
+  src/execution_engine/scalar.cpp src/execution_engine/literal.cpp src/execution_engine/evaluator.cpp
+  src/execution_engine/storage_engine.cpp src/execution_engine/executor.cpp
+  src/execution_engine/formatter.cpp
   src/execution_engine/seeder.cpp
 )
 # Fuentes explicitas. NUNCA GLOB: anadir un archivo despues genera conflictos.
@@ -85,6 +89,16 @@ add_executable(test_semantic tests/test_semantic.cpp)
 target_link_libraries(test_semantic PRIVATE phase1_core)
 add_executable(test_seeder tests/test_seeder.cpp)
 target_link_libraries(test_seeder PRIVATE phase1_core)
+add_executable(test_scalar tests/test_scalar.cpp)
+target_link_libraries(test_scalar PRIVATE phase1_core)
+add_executable(test_literal tests/test_literal.cpp)
+target_link_libraries(test_literal PRIVATE phase1_core)
+add_executable(test_evaluator tests/test_evaluator.cpp)
+target_link_libraries(test_evaluator PRIVATE phase1_core)
+add_executable(test_storage_engine tests/test_storage_engine.cpp)
+target_link_libraries(test_storage_engine PRIVATE phase1_core)
+add_executable(test_executor tests/test_executor.cpp)
+target_link_libraries(test_executor PRIVATE phase1_core)
 
 target_include_directories(phase1_core PUBLIC src)
 target_include_directories(tests   PRIVATE tests)
@@ -107,3 +121,8 @@ add_test(NAME catalog       COMMAND test_catalog)
 add_test(NAME ast           COMMAND test_ast)
 add_test(NAME semantic      COMMAND test_semantic)
 add_test(NAME seeder        COMMAND test_seeder)
+add_test(NAME scalar        COMMAND test_scalar)
+add_test(NAME literal       COMMAND test_literal)
+add_test(NAME evaluator     COMMAND test_evaluator)
+add_test(NAME storage_engine COMMAND test_storage_engine)
+add_test(NAME executor     COMMAND test_executor)

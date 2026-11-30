@@ -3,7 +3,7 @@
 **Motor de Ejecución SQL en Disco y Servidor Concurrente**
 
 Fecha de entrega: **miércoles 9/dic** · Exposición: **viernes 11/dic**
-Base verificada: `main` compila y **16/16 suites de CTest en verde**.
+Base verificada: el proyecto compila y **22/22 suites de CTest en verde**.
 Revisión de cumplimiento: **28/nov**, contrastada contra `EDA_Trab_Final.md`.
 
 ---
@@ -98,7 +98,8 @@ Cliente_i (TCP) --Hilo i--> Lexer → Parser → Semántico --Sync--> Ejecutor e
    (41 producciones, `BoolLit`).
 4. ~~**El catálogo no conoce ruta física ni columna clave**~~ → **resuelto en Fase B**
    (`heap_path`, `index_path`, `key_ordinal`).
-5. **El pipeline del compilador no es reutilizable** desde el servidor.
+5. ~~**El pipeline del compilador no es reutilizable** desde el servidor~~ → **resuelto
+   en Fase E** (`compileSelect()` en `pipeline.*`, sin I/O ni `exit`).
 
 ---
 
@@ -313,7 +314,7 @@ Tareas:
 
 **E.1 Compilador reutilizable (`pipeline.*`).** Extraer de `semantic_cli.cpp`:
 ```cpp
-enum class ErrorStage { Lexical, Syntactic, Semantic };
+enum class ErrorStage { Lexical, Syntactic, Semantic, Execution };
 struct CompileDiagnostic { ErrorStage stage; std::string message; int line, column; bool warning; };
 struct CompileResult { bool ok; SelectStmt stmt; std::vector<CompileDiagnostic> diagnostics; };
 CompileResult compileSelect(const std::string& sql, const Catalog& catalog);
@@ -370,6 +371,17 @@ precisión suficiente (`std::setprecision(15)` o recorte de ceros); incluye
 **Aceptación:** filtros con `= <> < > <= >=`, `AND`, `OR`, paréntesis; INT/FLOAT/VARCHAR/
 BOOLEAN; `WHERE activo`; 0 filas sin error; índice vs scan con el mismo resultado;
 división por cero y literales fuera de rango no tumban el proceso.
+
+**Estado:** completada. `compileSelect()` vive en `semantic_analyzer/pipeline.*` y
+`semantic_cli` solo imprime; `ErrorStage` añade `Execution` para el motor. `Scalar`
+usa `int64_t` y promociona a `double`; el evaluador cortocircuita `AND`/`OR`, detecta
+división por cero y desbordes; `TableScanner` degrada a scan si el índice falta o es
+inválido; `QueryExecutor` usa índice solo con `clave = IntLit` en un `AND` sin `OR` y
+`formatter` imprime tabla, `filas=` y `tiempo=`. Suites nuevas: `scalar` (13),
+`literal` (11), `evaluator` (25), `storage_engine` (18) y `executor` (38), con
+`ctest` 22/22. En esta fase las fuentes de `execution_engine` se enlazaron en
+`phase1_core`; la Fase F las moverá a `phase2_core` junto con `network` y
+`Threads::Threads`.
 
 ### Fase F — Red concurrente
 
@@ -553,8 +565,8 @@ nuevas.
 
 ## 9. Definición de terminado (global)
 
-- `cmake --build build` sin warnings nuevos y `ctest` 100% verde (16 suites actuales +
-  8 nuevas).
+- `cmake --build build` sin warnings nuevos y `ctest` 100% verde (22 suites actuales +
+  las suites de red).
 - Módulos en `src/lexer`, `src/parser_ll1`, `src/semantic_analyzer`,
   `src/execution_engine`, `src/network`.
 - `db_seed` puebla 3 tablas × ≥1000 registros con índice y `manifest.txt`.

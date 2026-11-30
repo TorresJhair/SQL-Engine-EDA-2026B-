@@ -281,23 +281,38 @@ El manifiesto `data/manifest.txt` registra `format_version`, `page_size`, `rows`
 clave indexada de cada tabla. Sin `--reset`, si ya hay datos, el programa aborta sin
 duplicarlos.
 
+### Motor de ejecución (Fase E)
+
+`semantic` ya usa `compileSelect()` (`semantic_analyzer/pipeline.*`), que devuelve
+diagnósticos con etapa (`lexico`, `sintactico`, `semantico`) sin imprimir ni terminar el
+proceso. La capa `execution_engine` añade `Scalar`, literales, evaluador, `TableScanner`,
+`QueryExecutor` y `formatter`; el servidor de la Fase F los reutiliza. Todavía no hay un
+CLI de consultas ejecutadas: se prueba con las suites y con `db_seed` para preparar los
+datos.
+
 ## 3. Correr los tests
 
 ```bash
-ctest --test-dir build --output-on-failure     # las 17 suites
+ctest --test-dir build --output-on-failure     # las 22 suites
 ctest --test-dir build -R storage              # una sola suite de almacenamiento
 ctest --test-dir build -R "parser|lexer|token" # suites de la Fase 2
 ./build/tests --suite storage                  # igual, sin ctest
 ./build/test_parser                            # tests del parser LL(1)
 ./build/test_lexer                             # tests del analizador léxico
 ./build/test_seeder                            # tests del poblador
+./build/test_scalar                            # Scalar y fromValue
+./build/test_literal                           # literales a Scalar
+./build/test_evaluator                         # evaluador de expresiones
+./build/test_storage_engine                    # scan e indice por tabla
+./build/test_executor                          # ejecutor, pipeline y formato
 ```
 
 Hay un `add_test` por suite, así que una suite roja se ve sola en el informe en vez de
-desaparecer dentro de un "los tests fallan". Las 17 suites son:
+desaparecer dentro de un "los tests fallan". Las 22 suites son:
 - **Fase 1 (Almacenamiento e Índices):** `value`, `tuple`, `datagen`, `storage`, `tree_printer`, `page_manager`, `btree_node`, `btree_write`, `btree_read` e `invariants`.
 - **Fase 2 (Léxico, Sintáctico y Semántico):** `lexer`, `token`, `parser`, `catalog`, `ast` y `semantic`.
 - **Fase D (Poblador):** `seeder`.
+- **Fase E (Motor de ejecución):** `scalar`, `literal`, `evaluator`, `storage_engine` y `executor`.
 
 Dos reglas del harness que no son arbitrarias:
 
