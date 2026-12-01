@@ -15,6 +15,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra)     # "listo" exige compilar sin warnings nuevos
 find_package(Threads REQUIRED)
 
+option(EDA_ENABLE_TSAN "Compilar con ThreadSanitizer para las pruebas de concurrencia" OFF)
+if(EDA_ENABLE_TSAN)
+  add_compile_options(-fsanitize=thread -g -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=thread)
+endif()
+
 # La implementacion vive en una libreria estatica y los dos ejecutables la linkean. Sin esto
 # el target tests no tendria los .cpp de src/ y ningun test podria llamar a nada: se
 # linkearia contra las DECLARACIONES de los headers y fallaria con "undefined reference".

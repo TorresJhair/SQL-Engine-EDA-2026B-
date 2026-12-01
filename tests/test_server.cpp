@@ -49,6 +49,16 @@ std::string tablePart(const std::string& payload) {
     return line == std::string::npos ? std::string() : payload.substr(line + 1);
 }
 
+bool hasSummary(const std::string& payload) {
+    return payload.find("filas=") == 0 &&
+           payload.find(" tiempo_ms=") != std::string::npos;
+}
+
+std::string rowsPrefix(const std::string& payload) {
+    const std::size_t time = payload.find(" tiempo_ms=");
+    return time == std::string::npos ? std::string() : payload.substr(0, time);
+}
+
 bool roundTrip(sql::TCPClient& client, const std::string& sql, sql::Response& response,
                std::string& error) {
     return client.roundTrip(sql, response, error);
@@ -139,6 +149,8 @@ int main() {
             std::string io_error;
             if (!roundTrip(client, queries[i], response, io_error) ||
                 response.status != expected[i].status ||
+                rowsPrefix(response.payload) != rowsPrefix(expected[i].payload) ||
+                !hasSummary(response.payload) ||
                 tablePart(response.payload) != tablePart(expected[i].payload)) {
                 errors.fetch_add(1);
                 return;
@@ -147,15 +159,66 @@ int main() {
             sql::Response second;
             if (!roundTrip(client, second_query, second, io_error) ||
                 second.status != second_expected.status ||
+                rowsPrefix(second.payload) != rowsPrefix(second_expected.payload) ||
+                !hasSummary(second.payload) ||
                 tablePart(second.payload) != tablePart(second_expected.payload)) {
                 errors.fetch_add(1);
             }
         });
     }
+    std::thread chaos([&]() {
+        sql::TCPClient client;
+        std::string chaos_error;
+        const bool connected = client.connectTo("127.0.0.1", port, chaos_error);
+        while (!go.load()) std::this_thread::yield();
+        if (!connected) {
+            errors.fetch_add(1);
+            return;
+        }
+
+        sql::Response response;
+        if (!roundTrip(client, "SELECT @ FROM estudiantes;", response, chaos_error) ||
+            response.status != sql::WireStatus::Lexical) {
+            errors.fetch_add(1);
+            return;
+        }
+        if (!roundTrip(client, "SELECT id FROM estudiantes WHERE id = 1;", response,
+                       chaos_error) ||
+            response.status != sql::WireStatus::Ok ||
+            rowsPrefix(response.payload) != "filas=1" || !hasSummary(response.payload)) {
+            errors.fetch_add(1);
+            return;
+        }
+        if (!roundTrip(client, "SELECT FROM estudiantes;", response, chaos_error) ||
+            response.status != sql::WireStatus::Syntactic) {
+            errors.fetch_add(1);
+            return;
+        }
+        if (!roundTrip(client, "SELECT id FROM estudiantes WHERE id = 2;", response,
+                       chaos_error) ||
+            response.status != sql::WireStatus::Ok ||
+            rowsPrefix(response.payload) != "filas=1" || !hasSummary(response.payload)) {
+            errors.fetch_add(1);
+            return;
+        }
+        if (!roundTrip(client, "SELECT nope FROM estudiantes;", response, chaos_error) ||
+            response.status != sql::WireStatus::Semantic) {
+            errors.fetch_add(1);
+            return;
+        }
+        if (!roundTrip(client, "SELECT id FROM estudiantes WHERE id = 3;", response,
+                       chaos_error) ||
+            response.status != sql::WireStatus::Ok ||
+            rowsPrefix(response.payload) != "filas=1" || !hasSummary(response.payload)) {
+            errors.fetch_add(1);
+        }
+    });
     while (ready.load() < static_cast<int>(queries.size())) std::this_thread::yield();
     go.store(true);
     for (std::thread& client : clients) client.join();
-    CHECK("5 clientes concurrentes reciben exactamente su resultado", errors.load() == 0);
+    chaos.join();
+    CHECK("5 clientes concurrentes con errores intercalados reciben su resultado",
+          errors.load() == 0);
 
     {
         sql::TCPClient client;
@@ -194,7 +257,7 @@ int main() {
                   roundTrip(client, "SELECT id FROM estudiantes WHERE id = 999;", zero,
                             error) &&
                   zero.status == sql::WireStatus::Ok &&
-                  zero.payload.find("filas=0 ") == 0);
+                  rowsPrefix(zero.payload) == "filas=0" && hasSummary(zero.payload));
     }
 
     CHECK("una desconexion abrupta no tumba el servidor", abruptClose(port));
@@ -207,7 +270,7 @@ int main() {
               client.connectTo("127.0.0.1", port, connect_error) &&
                   roundTrip(client, "SELECT id FROM estudiantes WHERE id = 2;", response, error) &&
                   response.status == sql::WireStatus::Ok &&
-                  response.payload.find("filas=1 ") == 0);
+                  rowsPrefix(response.payload) == "filas=1" && hasSummary(response.payload));
     }
 
     sql::TCPClient idle;

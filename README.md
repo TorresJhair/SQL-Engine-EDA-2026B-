@@ -325,6 +325,29 @@ SELECT titulo FROM cursos WHERE id = 3;
 tests). Los errores léxicos, sintácticos, semánticos y de ejecución no cierran la
 conexión; una desconexión abrupta solo termina el worker de ese cliente.
 
+### Carga y concurrencia (Fase G)
+
+`scripts/stress_clients.sh` puebla un directorio temporal con 1,000 filas por tabla,
+levanta `db_server` en un puerto efímero y lanza 5 `db_client` en paralelo. La carga mezcla
+consultas sobre la misma tabla y tablas distintas, errores léxicos/sintácticos/semánticos,
+una consulta de 0 filas, un full scan y un cierre abrupto. El script verifica que cada
+cliente reciba exactamente sus filas, que los headers tengan `filas=` y `tiempo_ms=` y que
+no haya mezcla de tramas; sale con código distinto de cero si algo falla.
+
+```bash
+./scripts/stress_clients.sh                    # compila y ejecuta la carga
+./scripts/stress_clients.sh --no-build         # usa build/ ya compilado
+./scripts/stress_clients.sh --keep             # conserva data/ y logs para depurar
+```
+
+Para ThreadSanitizer hay un build aparte con la opción `EDA_ENABLE_TSAN`:
+
+```bash
+cmake -S . -B build-tsan -DEDA_ENABLE_TSAN=ON
+cmake --build build-tsan -j"$(nproc)"
+ctest --test-dir build-tsan --output-on-failure
+```
+
 ## 3. Correr los tests
 
 ```bash

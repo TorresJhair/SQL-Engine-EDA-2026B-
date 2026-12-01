@@ -141,7 +141,7 @@ int main(int argc, char** argv) {
 
     std::cout << "db_server escuchando en 0.0.0.0:" << server.boundPort()
               << " (data-dir=" << data_dir << ", page-size=" << page_size << ")\n";
-    std::cout << "Ctrl+C para detener\n";
+    std::cout << "Ctrl+C para detener\n" << std::flush;
 
     // Un hilo espera la senal por un pipe: el handler solo hace write(), que es
     // async-signal-safe, y el hilo llama a stop() sin tocar estructuras compartidas desde

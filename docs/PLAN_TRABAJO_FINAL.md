@@ -438,6 +438,13 @@ Tareas:
 
 **Aceptación:** todas las suites verdes; TSan sin carreras; script de estrés reproducible.
 
+**Estado:** completada. `test_server` mantiene 13 checks e incluye 5 clientes concurrentes,
+errores intercalados, misma tabla/tablas distintas, 0 filas, cierre abrupto y verificación
+de `filas=`/`tiempo_ms=`. `scripts/stress_clients.sh` puebla 1,000 filas por tabla en un
+directorio temporal, levanta el servidor en puerto efímero, lanza 5 clientes, comprueba
+resultados (42 comprobaciones) y simula un cierre abrupto. `CMakeLists.txt` expone
+`EDA_ENABLE_TSAN` para el build con TSan. Cierre: `ctest` 24/24 y TSan 24/24.
+
 ### Fase H — Informe, README y exposición
 
 **Archivos:** `INFORME_TRABAJO_FINAL.md` (+ PDF), `README.md`, `docs/protocolo.md`,
