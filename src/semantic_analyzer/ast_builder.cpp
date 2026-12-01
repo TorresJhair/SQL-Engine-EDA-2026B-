@@ -195,6 +195,8 @@ private:
             case TokenType::INTEGER_LITERAL: return leaf(AstNode::Kind::IntLit, tok);
             case TokenType::DECIMAL_LITERAL: return leaf(AstNode::Kind::FloatLit, tok);
             case TokenType::STRING_LITERAL:  return leaf(AstNode::Kind::StringLit, tok);
+            case TokenType::KEYWORD_TRUE:
+            case TokenType::KEYWORD_FALSE:   return leaf(AstNode::Kind::BoolLit, tok);
             default:                         return leaf(AstNode::Kind::Column, tok);  // inalcanzable
         }
     }

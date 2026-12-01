@@ -50,6 +50,10 @@ public:
     const Table* find(const std::string& table) const;
     size_t size() const { return tables_.size(); }
 
+    // Tablas en orden determinista (nombre en minusculas). El orden no depende del
+    // unordered_map interno; lo usan el poblador y los informes.
+    std::vector<const Table*> tables() const;
+
     // Consistencia del esquema: como mucho una PK por tabla y, si hay indice, que
     // key_ordinal apunte a una PK INT. Devuelve un mensaje por problema (vacio = valido).
     std::vector<std::string> validate() const;

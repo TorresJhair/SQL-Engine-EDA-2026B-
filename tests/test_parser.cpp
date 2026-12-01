@@ -28,8 +28,13 @@ int main() {
     {
         sql::Grammar g;
         CHECK("gramatica sin conflictos LL(1)", g.conflicts().empty());
+        CHECK("gramatica tiene 41 producciones", g.productions().size() == 41);
         CHECK("tabla tiene entrada M[consulta, SELECT]",
               g.tableEntry(sql::NonTerminal::Consulta, sql::TokenType::KEYWORD_SELECT) >= 0);
+        CHECK("tabla tiene entrada M[primario, TRUE]",
+              g.tableEntry(sql::NonTerminal::Primario, sql::TokenType::KEYWORD_TRUE) >= 0);
+        CHECK("tabla tiene entrada M[primario, FALSE]",
+              g.tableEntry(sql::NonTerminal::Primario, sql::TokenType::KEYWORD_FALSE) >= 0);
         CHECK("celda vacia da -1",
               g.tableEntry(sql::NonTerminal::Consulta, sql::TokenType::KEYWORD_FROM) < 0);
     }
@@ -43,6 +48,10 @@ int main() {
         "SELECT x FROM t WHERE (a + 1) > -2.5;",
         "SELECT x FROM t WHERE (a = 1 OR b = 2) AND c <> 'z';",
         "SELECT a, b, c FROM t WHERE a <= b * 2 - 1 AND nombre = 'pepe';",
+        "SELECT * FROM estudiantes WHERE activo = TRUE;",
+        "SELECT id FROM t WHERE FALSE;",
+        "SELECT a FROM t WHERE (TRUE OR FALSE) AND a = 1;",
+        "SELECT a FROM t WHERE a = true OR b = false;",
     };
     for (const auto& source : valid) {
         const auto result = parse(source);
@@ -62,6 +71,8 @@ int main() {
         "FROM t;",                             // no empieza con SELECT
         "SELECT a WHERE a = 1 FROM t;",        // palabra clave fuera de orden (WHERE antes de FROM)
         "SELECT *, a FROM t;",                 // combinacion invalida de '*' con columnas
+        "SELECT TRUE FROM t;",                 // TRUE es reservada, no una columna
+        "SELECT a FROM t WHERE a = TRUE = FALSE;",  // comparacion encadenada
     };
     for (const auto& source : invalid) {
         const auto result = parse(source);

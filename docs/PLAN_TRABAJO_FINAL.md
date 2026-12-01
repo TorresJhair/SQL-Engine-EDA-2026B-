@@ -3,7 +3,7 @@
 **Motor de Ejecución SQL en Disco y Servidor Concurrente**
 
 Fecha de entrega: **miércoles 9/dic** · Exposición: **viernes 11/dic**
-Base verificada: `main` compila y **16/16 suites de CTest en verde**.
+Base verificada: el proyecto compila y **24/24 suites de CTest en verde**.
 Revisión de cumplimiento: **28/nov**, contrastada contra `EDA_Trab_Final.md`.
 
 ---
@@ -94,10 +94,12 @@ Cliente_i (TCP) --Hilo i--> Lexer → Parser → Semántico --Sync--> Ejecutor e
    (`ValueKind {Int, VarChar, Float, Bool}`, tags 2/3).
 2. ~~**El AST no tiene `ordinal`**~~ → **resuelto en Fase B** (`AstNode`/`ProjItem.ordinal`,
    decorados por `analyze()`).
-3. **No hay literales booleanos** `TRUE`/`FALSE` (gramática de 39 producciones).
+3. ~~**No hay literales booleanos** `TRUE`/`FALSE`~~ → **resuelto en Fase C**
+   (41 producciones, `BoolLit`).
 4. ~~**El catálogo no conoce ruta física ni columna clave**~~ → **resuelto en Fase B**
    (`heap_path`, `index_path`, `key_ordinal`).
-5. **El pipeline del compilador no es reutilizable** desde el servidor.
+5. ~~**El pipeline del compilador no es reutilizable** desde el servidor~~ → **resuelto
+   en Fase E** (`compileSelect()` en `pipeline.*`, sin I/O ni `exit`).
 
 ---
 
@@ -249,7 +251,7 @@ Tareas:
 `ProjItem` y `AstNode`, visibles en el AST decorado. Suites `catalog`, `ast` y `semantic`
 ampliadas; `ctest` 16/16.
 
-### Fase C — Literales `TRUE` / `FALSE`
+### Fase C — Literales `TRUE` / `FALSE` (completada)
 
 **Archivos:** `src/lexer/token.hpp`, `token.cpp`, `lexer.cpp`,
 `src/parser_ll1/grammar.cpp`, `grammar.md`, `src/semantic_analyzer/ast.hpp`,
@@ -267,7 +269,12 @@ Tareas:
 **Aceptación:** `SELECT * FROM estudiantes WHERE activo = TRUE;` válida; `--grammar`
 reporta **41 producciones y 0 conflictos**.
 
-### Fase D — Poblador de datos (3 tablas × ≥1000)
+**Estado:** completada. `KEYWORD_TRUE`/`KEYWORD_FALSE` en lexer y `tokenTypeName`;
+producciones 40/41 y `allTerminals()`; `AstNode::Kind::BoolLit` tipado como `BOOLEAN` y
+visible en el AST decorado; documentación actualizada. `--grammar`: 41 producciones,
+120 celdas y 0 conflictos; `ctest` 16/16.
+
+### Fase D — Poblador de datos (3 tablas × ≥1000) (completada)
 
 **Archivos:** `src/execution_engine/seeder.hpp/.cpp`, `db_seed.cpp`,
 `CMakeLists.txt`, `tests/test_seeder.cpp`.
@@ -290,6 +297,12 @@ Tareas:
 **Aceptación:** `db_seed` deja 3 tablas × ≥1000 registros e índices válidos; re-ejecutar
 sin `--reset` no duplica; con `--reset` reconstruye.
 
+**Estado:** completada. `db_seed` puebla las 3 tablas del esquema por defecto (1000 filas
+por tabla con page size 4096), escribe heaps, índices B+ y `data/manifest.txt`, valida
+`recordCount`, `BTree::size()` y una búsqueda de control. Sin `--reset` aborta si ya hay
+datos; con `--reset` borra `data/` e `index/`. La suite `seeder` cubre 1000 filas,
+re-ejecución, reset, determinismo y un catálogo CSV alternativo; `ctest` 17/17.
+
 ### Fase E — Compilador reutilizable + motor de ejecución
 
 **Archivos:** `src/semantic_analyzer/pipeline.hpp/.cpp`, `semantic_cli.cpp`,
@@ -301,7 +314,7 @@ Tareas:
 
 **E.1 Compilador reutilizable (`pipeline.*`).** Extraer de `semantic_cli.cpp`:
 ```cpp
-enum class ErrorStage { Lexical, Syntactic, Semantic };
+enum class ErrorStage { Lexical, Syntactic, Semantic, Execution };
 struct CompileDiagnostic { ErrorStage stage; std::string message; int line, column; bool warning; };
 struct CompileResult { bool ok; SelectStmt stmt; std::vector<CompileDiagnostic> diagnostics; };
 CompileResult compileSelect(const std::string& sql, const Catalog& catalog);
@@ -359,11 +372,21 @@ precisión suficiente (`std::setprecision(15)` o recorte de ceros); incluye
 BOOLEAN; `WHERE activo`; 0 filas sin error; índice vs scan con el mismo resultado;
 división por cero y literales fuera de rango no tumban el proceso.
 
+**Estado:** completada. `compileSelect()` vive en `semantic_analyzer/pipeline.*` y
+`semantic_cli` solo imprime; `ErrorStage` añade `Execution` para el motor. `Scalar`
+usa `int64_t` y promociona a `double`; el evaluador cortocircuita `AND`/`OR`, detecta
+división por cero y desbordes; `TableScanner` degrada a scan si el índice falta o es
+inválido; `QueryExecutor` usa índice solo con `clave = IntLit` en un `AND` sin `OR` y
+`formatter` imprime tabla, `filas=` y `tiempo=`. Suites nuevas: `scalar` (13),
+`literal` (11), `evaluator` (25), `storage_engine` (18) y `executor` (38), con
+`ctest` 22/22 en ese momento. La Fase F movió las fuentes de `execution_engine` a
+`phase2_core`, junto con `network` y `Threads::Threads`.
+
 ### Fase F — Red concurrente
 
-**Archivos:** `network/protocol.*`, `tcp_server.*`, `tcp_client.*`, `db_server.cpp`,
-`db_client.cpp`, `CMakeLists.txt`, `docs/protocolo.md`, `tests/test_protocol.cpp`,
-`tests/test_server.cpp`.
+**Archivos:** `network/protocol.*`, `tcp_server.*`, `tcp_client.*`, `query_service.*`,
+`db_server.cpp`, `db_client.cpp`, `CMakeLists.txt`, `docs/protocolo.md`,
+`tests/test_protocol.cpp`, `tests/test_server.cpp`.
 
 **Protocolo** (`docs/protocolo.md`):
 - Petición: `[len:u32 BE][sql UTF-8]`, `len <= 1 MiB`; `len == 0` se rechaza.
@@ -391,6 +414,13 @@ Tareas:
 **Aceptación:** 5 clientes simultáneos (misma y distintas tablas) reciben exactamente su
 resultado; un cliente inválido o desconectado no afecta al resto; `0 filas` responde bien.
 
+**Estado:** completada. `phase2_core` contiene ejecución + red y propaga `Threads::Threads`.
+`protocol` maneja tramas BE, límites y lectura/escritura parcial; `TCPServer` usa un hilo
+por cliente, `poll` para el accept, `SO_REUSEADDR`, `SIGPIPE` ignorado y `join` al parar.
+`query_service` mapea errores a `status` y arma los payloads `OK`/`ERROR`; `db_server`
+hace preflight con `TableScanner` sin crear archivos; `db_client` es un REPL con RTT.
+Suites nuevas: `protocol` (26) y `server` (13), con `ctest` 24/24.
+
 ### Fase G — Pruebas de carga y concurrencia
 
 **Archivos:** `tests/test_server.cpp`, `scripts/stress_clients.sh`, `CMakeLists.txt`.
@@ -407,6 +437,13 @@ Tareas:
 - Build aparte con `-fsanitize=thread -g` para `server` y `executor`; TSan limpio.
 
 **Aceptación:** todas las suites verdes; TSan sin carreras; script de estrés reproducible.
+
+**Estado:** completada. `test_server` mantiene 13 checks e incluye 5 clientes concurrentes,
+errores intercalados, misma tabla/tablas distintas, 0 filas, cierre abrupto y verificación
+de `filas=`/`tiempo_ms=`. `scripts/stress_clients.sh` puebla 1,000 filas por tabla en un
+directorio temporal, levanta el servidor en puerto efímero, lanza 5 clientes, comprueba
+resultados (42 comprobaciones) y simula un cierre abrupto. `CMakeLists.txt` expone
+`EDA_ENABLE_TSAN` para el build con TSan. Cierre: `ctest` 24/24 y TSan 24/24.
 
 ### Fase H — Informe, README y exposición
 
@@ -541,8 +578,7 @@ nuevas.
 
 ## 9. Definición de terminado (global)
 
-- `cmake --build build` sin warnings nuevos y `ctest` 100% verde (16 suites actuales +
-  8 nuevas).
+- `cmake --build build` sin warnings nuevos y `ctest` 100% verde (24 suites actuales).
 - Módulos en `src/lexer`, `src/parser_ll1`, `src/semantic_analyzer`,
   `src/execution_engine`, `src/network`.
 - `db_seed` puebla 3 tablas × ≥1000 registros con índice y `manifest.txt`.

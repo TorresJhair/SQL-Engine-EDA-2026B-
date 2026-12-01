@@ -114,7 +114,7 @@ Resumen de atributos y acciones semánticas:
 | `comp`, `comp_tail`, `op_comp` | Conservan el operando si la cola es `ε`; si hay operador, sintetizan `Binary(op, izquierda, derecha)`. La gramática permite una comparación por expresión. |
 | `suma`, `suma_tail` (`+`, `-`) y `prod`, `prod_tail` (`*`, `/`) | Sintetizan nodos binarios. Cada cola pasa el árbol acumulado como atributo heredado, produciendo asociación a la izquierda y respetando precedencia aritmética. |
 | `unario → MINUS unario` / `unario → primario` | Sintetiza `Unary(-, hijo)` con la posición del signo, o propaga el atributo del primario. |
-| `primario` (identificador, literal o paréntesis) | Sintetiza hojas `Column`, `IntLit`, `FloatLit` o `StringLit` con lexema y ubicación. Los paréntesis propagan el árbol interno sin crear un nodo. |
+| `primario` (identificador, literal o paréntesis) | Sintetiza hojas `Column`, `IntLit`, `FloatLit`, `StringLit` o `BoolLit` (`TRUE`/`FALSE`) con lexema y ubicación. Los paréntesis propagan el árbol interno sin crear un nodo. |
 
 Los atributos `.val` de expresiones son subárboles sintetizados; `izquierda` es el atributo
 heredado que acumulan las colas recursivas. Los operadores y nodos conservan la posición
@@ -131,7 +131,7 @@ expresiones según las producciones de la gramática.
 ![Diagrama de estructuras del AST: SelectStmt, ProjItem y AstNode](figures/ast.png)
 
 `AstNode::type` comienza como `Unknown` y el analizador lo completa durante la inferencia.
-Los nodos incluyen columnas, literales enteros/decimales/cadenas, negación unaria y
+Los nodos incluyen columnas, literales enteros/decimales/cadenas/booleanos, negación unaria y
 operaciones binarias aritméticas, relacionales o lógicas. `SelectStmt` conserva la tabla,
 la proyección y el `WHERE` opcional. El diagrama representa las estructuras reales: el
 código usa un `AstNode` etiquetado mediante `Kind`, no clases derivadas como `ColumnNode` o

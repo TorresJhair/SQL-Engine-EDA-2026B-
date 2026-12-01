@@ -255,25 +255,125 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;" | ./build/lexer
 # Modo silencioso (solo veredicto ACEPTADA / RECHAZADA con diagnóstico)
 ./build/parser --quiet src/parser_ll1/examples/01_valida_simple.sql
 
-# Volcar las 39 producciones BNF, conjuntos FIRST/FOLLOW y tabla de parseo M[A, a]
+# Volcar las 41 producciones BNF, conjuntos FIRST/FOLLOW y tabla de parseo M[A, a]
 ./build/parser --grammar
+```
+
+### Poblador de datos (Fase D)
+
+`db_seed` genera las tablas del catálogo (por defecto `estudiantes`, `cursos` y
+`matriculas`) con claves únicas, heaps e índices B+ listos para el servidor:
+
+```bash
+cmake --build build --target db_seed
+
+# 1000 filas por tabla en ./data e ./index
+./build/db_seed --data-dir . --rows 1000 --page-size 4096
+
+# Reconstruir desde cero (borra data/ e index/)
+./build/db_seed --reset
+
+# Usar otro catálogo CSV y otra ubicación
+./build/db_seed --data-dir /tmp/eda --schema ruta/al/catalogo.csv --rows 2000
+```
+
+El manifiesto `data/manifest.txt` registra `format_version`, `page_size`, `rows` y la
+clave indexada de cada tabla. Sin `--reset`, si ya hay datos, el programa aborta sin
+duplicarlos.
+
+### Motor de ejecución (Fase E)
+
+`semantic` usa `compileSelect()` (`semantic_analyzer/pipeline.*`), que devuelve
+diagnósticos con etapa (`lexico`, `sintactico`, `semantico`) sin imprimir ni terminar el
+proceso. La capa `execution_engine` añade `Scalar`, literales, evaluador, `TableScanner`,
+`QueryExecutor` y `formatter`; el servidor de la Fase F los reutiliza.
+
+### Servidor concurrente y cliente (Fase F)
+
+`db_server` atiende cada conexión TCP en un hilo independiente y ejecuta el pipeline
+`compileSelect()` + `QueryExecutor` con un `TableScanner`/`PageManager` propio por
+consulta. El catálogo es inmutable y se comparte en solo lectura. Al arrancar hace
+preflight de los heaps y habilita el índice solo si existe y tiene claves; si falta un
+heap, falla con un mensaje claro y no crea archivos.
+
+`db_client` es un REPL: acumula líneas hasta un `;` (sin confundir los `;` dentro de
+literales), envía la sentencia y muestra la tabla, `filas=`, `tiempo_ms=` del servidor y
+su propio RTT. `Ctrl+D` y `Ctrl+C` cierran el REPL; `Ctrl+C` también interrumpe una
+espera de red en curso. El protocolo binario está documentado en
+[`docs/protocolo.md`](docs/protocolo.md).
+
+```bash
+cmake --build build --target db_seed db_server db_client
+
+# datos de prueba (1000 filas por tabla) y servidor
+./build/db_seed --data-dir . --rows 1000 --reset
+./build/db_server --port 5432 --data-dir .
+
+# en otra terminal
+./build/db_client --host 127.0.0.1 --port 5432
+```
+
+En el cliente:
+
+```sql
+SELECT * FROM estudiantes WHERE id = 7;
+SELECT id, nombre FROM estudiantes WHERE activo;
+SELECT titulo FROM cursos WHERE id = 3;
+```
+
+`--port 0` en `db_server` elige un puerto efímero e imprime el asignado (lo usan los
+tests). Los errores léxicos, sintácticos, semánticos y de ejecución no cierran la
+conexión; una desconexión abrupta solo termina el worker de ese cliente.
+
+### Carga y concurrencia (Fase G)
+
+`scripts/stress_clients.sh` puebla un directorio temporal con 1,000 filas por tabla,
+levanta `db_server` en un puerto efímero y lanza 5 `db_client` en paralelo. La carga mezcla
+consultas sobre la misma tabla y tablas distintas, errores léxicos/sintácticos/semánticos,
+una consulta de 0 filas, un full scan y un cierre abrupto. El script verifica que cada
+cliente reciba exactamente sus filas, que los headers tengan `filas=` y `tiempo_ms=` y que
+no haya mezcla de tramas; sale con código distinto de cero si algo falla.
+
+```bash
+./scripts/stress_clients.sh                    # compila y ejecuta la carga
+./scripts/stress_clients.sh --no-build         # usa build/ ya compilado
+./scripts/stress_clients.sh --keep             # conserva data/ y logs para depurar
+```
+
+Para ThreadSanitizer hay un build aparte con la opción `EDA_ENABLE_TSAN`:
+
+```bash
+cmake -S . -B build-tsan -DEDA_ENABLE_TSAN=ON
+cmake --build build-tsan -j"$(nproc)"
+ctest --test-dir build-tsan --output-on-failure
 ```
 
 ## 3. Correr los tests
 
 ```bash
-ctest --test-dir build --output-on-failure     # las 13 suites
+ctest --test-dir build --output-on-failure     # las 24 suites
 ctest --test-dir build -R storage              # una sola suite de almacenamiento
 ctest --test-dir build -R "parser|lexer|token" # suites de la Fase 2
 ./build/tests --suite storage                  # igual, sin ctest
 ./build/test_parser                            # tests del parser LL(1)
 ./build/test_lexer                             # tests del analizador léxico
+./build/test_seeder                            # tests del poblador
+./build/test_scalar                            # Scalar y fromValue
+./build/test_literal                           # literales a Scalar
+./build/test_evaluator                         # evaluador de expresiones
+./build/test_storage_engine                    # scan e indice por tabla
+./build/test_executor                          # ejecutor, pipeline y formato
+./build/test_protocol                          # tramas, fragmentacion y estados
+./build/test_server                            # servidor concurrente e integracion
 ```
 
 Hay un `add_test` por suite, así que una suite roja se ve sola en el informe en vez de
-desaparecer dentro de un "los tests fallan". Las trece suites son:
+desaparecer dentro de un "los tests fallan". Las 24 suites son:
 - **Fase 1 (Almacenamiento e Índices):** `value`, `tuple`, `datagen`, `storage`, `tree_printer`, `page_manager`, `btree_node`, `btree_write`, `btree_read` e `invariants`.
-- **Fase 2 (Léxico y Sintáctico):** `lexer`, `token` y `parser`.
+- **Fase 2 (Léxico, Sintáctico y Semántico):** `lexer`, `token`, `parser`, `catalog`, `ast` y `semantic`.
+- **Fase D (Poblador):** `seeder`.
+- **Fase E (Motor de ejecución):** `scalar`, `literal`, `evaluator`, `storage_engine` y `executor`.
+- **Fase F (Red concurrente):** `protocol` y `server`.
 
 Dos reglas del harness que no son arbitrarias:
 

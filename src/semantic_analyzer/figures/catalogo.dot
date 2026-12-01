@@ -10,11 +10,11 @@ digraph Catalogo {
             fillcolor="#fff4d6", color="#b17a00"];
     csv [label="CSV opcional\n--schema <ruta>\nloadCsv()", shape=note,
          fillcolor="#e8f1fb", color="#356a9a"];
-    add [label="Catalog::addColumn()\nregistra cada columna\ny asigna ordinal", fillcolor="#edf7f2", color="#3d8061"];
+    add [label="Catalog::addColumn()\nnormaliza a minúsculas\nderiva rutas y asigna ordinal", fillcolor="#edf7f2", color="#3d8061"];
 
-    catalog [label="Catalog\ntables_\nunordered_map<table, Table>",
+    catalog [label="Catalog\ntables_\nunordered_map<minúsculas, Table>",
              fillcolor="#f3effb", color="#7556a5"];
-    table [label="Table\nname\ncolumns: vector<Column> en orden ordinal\nColumn: name · ordinal · DataType · pk\nby_name: unordered_map<nombre, ordinal>",
+    table [label="Table\nname (canónico)\nheap_path · index_path\nkey_ordinal\ncolumns: vector<Column> en orden ordinal\nColumn: name · ordinal · DataType · pk\nby_name: unordered_map<minúsculas, ordinal>",
            fillcolor="#f3effb", color="#7556a5"];
 
     analyzer [label="Analizador semántico\nresuelve FROM / SELECT / WHERE\ny expande * por ordinal",

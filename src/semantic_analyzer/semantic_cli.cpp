@@ -4,9 +4,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "lexer/lexer.hpp"
-#include "parser_ll1/parser.hpp"
-#include "semantic_analyzer/ast_builder.hpp"
+#include "semantic_analyzer/pipeline.hpp"
 #include "semantic_analyzer/semantic.hpp"
 
 namespace {
@@ -16,13 +14,6 @@ void printUsage(std::ostream& out, const char* prog) {
            "  Sin archivo de consulta, lee el SQL de stdin.\n"
            "  --schema  carga el catalogo desde un CSV (tabla,columna,tipo[,pk]);\n"
            "            sin el, usa el esquema de prueba en memoria (3 tablas).\n";
-}
-
-void printDiagnostics(const std::vector<sql::SemDiag>& diags) {
-    for (const auto& d : diags) {
-        std::cerr << (d.warning ? "[ADVERTENCIA SEMANTICA] " : "[ERROR SEMANTICO] ")
-                  << "linea " << d.line << ", columna " << d.column << ": " << d.message << '\n';
-    }
 }
 
 }  // namespace
@@ -66,38 +57,37 @@ int main(int argc, char* argv[]) {
         input.assign(std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>());
     }
 
-    // 1. Lexico.
-    const sql::LexResult lexed = sql::Lexer(input).tokenize();
-    if (!lexed.ok()) {
-        for (const auto& e : lexed.errors) {
-            std::cerr << "[ERROR LEXICO] linea " << e.line << ", columna " << e.column << ": "
-                      << e.message << '\n';
+    const sql::CompileResult compiled = sql::compileSelect(input, catalog);
+
+    for (const auto& d : compiled.diagnostics) {
+        const char* label = "[ERROR SEMANTICO] ";
+        if (d.warning) {
+            label = "[ADVERTENCIA SEMANTICA] ";
+        } else if (d.stage == sql::ErrorStage::Lexical) {
+            label = "[ERROR LEXICO] ";
+        } else if (d.stage == sql::ErrorStage::Syntactic) {
+            label = "[ERROR SINTACTICO] ";
+        } else if (d.stage == sql::ErrorStage::Execution) {
+            label = "[ERROR DE EJECUCION] ";
         }
-        std::cout << "CONSULTA RECHAZADA (lexico).\n";
-        return 1;
+        std::cerr << label << "linea " << d.line << ", columna " << d.column << ": "
+                  << d.message << '\n';
     }
 
-    // 2. Sintactico (LL(1)). Sin AST ni semantica si no acepta.
-    sql::Parser parser(lexed);
-    const sql::ParseResult parsed = parser.parse();
-    if (!parsed.ok()) {
-        for (const auto& e : parsed.errors) {
-            std::cerr << "[ERROR SINTACTICO] linea " << e.line << ", columna " << e.column << ": "
-                      << e.message << '\n';
+    if (!compiled.ok) {
+        sql::ErrorStage stage = sql::ErrorStage::Semantic;
+        for (const auto& d : compiled.diagnostics) {
+            if (!d.warning) { stage = d.stage; break; }
         }
-        std::cout << "CONSULTA RECHAZADA (sintaxis).\n";
-        return 1;
-    }
-
-    // 3. Semantico: construir AST y validar contra el catalogo.
-    const sql::SemResult sem = sql::analyze(sql::buildAst(parsed, parser.grammar()), catalog);
-    printDiagnostics(sem.diagnostics);
-    if (!sem.ok) {
-        std::cout << "CONSULTA RECHAZADA (semantica).\n";
+        const char* name = "semantica";
+        if (stage == sql::ErrorStage::Lexical) name = "lexico";
+        else if (stage == sql::ErrorStage::Syntactic) name = "sintaxis";
+        else if (stage == sql::ErrorStage::Execution) name = "ejecucion";
+        std::cout << "CONSULTA RECHAZADA (" << name << ").\n";
         return 1;
     }
 
     std::cout << "CONSULTA ACEPTADA. AST decorado:\n\n";
-    sql::printDecoratedAst(sem.stmt, std::cout);
+    sql::printDecoratedAst(compiled.stmt, std::cout);
     return 0;
 }

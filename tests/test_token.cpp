@@ -40,6 +40,8 @@ int main() {
     CHECK_STR_EQ("KEYWORD_WHERE  -> \"KEYWORD_WHERE\"",  tokenTypeName(TokenType::KEYWORD_WHERE),  "KEYWORD_WHERE");
     CHECK_STR_EQ("KEYWORD_AND    -> \"KEYWORD_AND\"",    tokenTypeName(TokenType::KEYWORD_AND),    "KEYWORD_AND");
     CHECK_STR_EQ("KEYWORD_OR     -> \"KEYWORD_OR\"",     tokenTypeName(TokenType::KEYWORD_OR),     "KEYWORD_OR");
+    CHECK_STR_EQ("KEYWORD_TRUE   -> \"KEYWORD_TRUE\"",   tokenTypeName(TokenType::KEYWORD_TRUE),   "KEYWORD_TRUE");
+    CHECK_STR_EQ("KEYWORD_FALSE  -> \"KEYWORD_FALSE\"",  tokenTypeName(TokenType::KEYWORD_FALSE),  "KEYWORD_FALSE");
 
     // 2. Identificadores y Literales
     std::cout << "\n-- 2. Identificadores y Literales --\n";
