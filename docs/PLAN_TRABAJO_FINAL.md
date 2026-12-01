@@ -3,7 +3,7 @@
 **Motor de Ejecución SQL en Disco y Servidor Concurrente**
 
 Fecha de entrega: **miércoles 9/dic** · Exposición: **viernes 11/dic**
-Base verificada: el proyecto compila y **22/22 suites de CTest en verde**.
+Base verificada: el proyecto compila y **24/24 suites de CTest en verde**.
 Revisión de cumplimiento: **28/nov**, contrastada contra `EDA_Trab_Final.md`.
 
 ---
@@ -379,15 +379,14 @@ división por cero y desbordes; `TableScanner` degrada a scan si el índice falt
 inválido; `QueryExecutor` usa índice solo con `clave = IntLit` en un `AND` sin `OR` y
 `formatter` imprime tabla, `filas=` y `tiempo=`. Suites nuevas: `scalar` (13),
 `literal` (11), `evaluator` (25), `storage_engine` (18) y `executor` (38), con
-`ctest` 22/22. En esta fase las fuentes de `execution_engine` se enlazaron en
-`phase1_core`; la Fase F las moverá a `phase2_core` junto con `network` y
-`Threads::Threads`.
+`ctest` 22/22 en ese momento. La Fase F movió las fuentes de `execution_engine` a
+`phase2_core`, junto con `network` y `Threads::Threads`.
 
 ### Fase F — Red concurrente
 
-**Archivos:** `network/protocol.*`, `tcp_server.*`, `tcp_client.*`, `db_server.cpp`,
-`db_client.cpp`, `CMakeLists.txt`, `docs/protocolo.md`, `tests/test_protocol.cpp`,
-`tests/test_server.cpp`.
+**Archivos:** `network/protocol.*`, `tcp_server.*`, `tcp_client.*`, `query_service.*`,
+`db_server.cpp`, `db_client.cpp`, `CMakeLists.txt`, `docs/protocolo.md`,
+`tests/test_protocol.cpp`, `tests/test_server.cpp`.
 
 **Protocolo** (`docs/protocolo.md`):
 - Petición: `[len:u32 BE][sql UTF-8]`, `len <= 1 MiB`; `len == 0` se rechaza.
@@ -414,6 +413,13 @@ Tareas:
 
 **Aceptación:** 5 clientes simultáneos (misma y distintas tablas) reciben exactamente su
 resultado; un cliente inválido o desconectado no afecta al resto; `0 filas` responde bien.
+
+**Estado:** completada. `phase2_core` contiene ejecución + red y propaga `Threads::Threads`.
+`protocol` maneja tramas BE, límites y lectura/escritura parcial; `TCPServer` usa un hilo
+por cliente, `poll` para el accept, `SO_REUSEADDR`, `SIGPIPE` ignorado y `join` al parar.
+`query_service` mapea errores a `status` y arma los payloads `OK`/`ERROR`; `db_server`
+hace preflight con `TableScanner` sin crear archivos; `db_client` es un REPL con RTT.
+Suites nuevas: `protocol` (26) y `server` (13), con `ctest` 24/24.
 
 ### Fase G — Pruebas de carga y concurrencia
 
@@ -565,8 +571,7 @@ nuevas.
 
 ## 9. Definición de terminado (global)
 
-- `cmake --build build` sin warnings nuevos y `ctest` 100% verde (22 suites actuales +
-  las suites de red).
+- `cmake --build build` sin warnings nuevos y `ctest` 100% verde (24 suites actuales).
 - Módulos en `src/lexer`, `src/parser_ll1`, `src/semantic_analyzer`,
   `src/execution_engine`, `src/network`.
 - `db_seed` puebla 3 tablas × ≥1000 registros con índice y `manifest.txt`.

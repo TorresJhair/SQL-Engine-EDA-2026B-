@@ -54,11 +54,8 @@ std::string pad(const std::string& text, size_t width) {
 
 }  // namespace
 
-std::string formatResult(const QueryResult& result) {
-    if (!result.ok) {
-        return std::string("ERROR [") + errorStageName(result.stage) + "] " +
-               result.error + '\n';
-    }
+std::string formatTable(const QueryResult& result) {
+    if (!result.ok) return "";
 
     std::vector<std::string> headers;
     headers.reserve(result.columns.size());
@@ -96,7 +93,17 @@ std::string formatResult(const QueryResult& result) {
         }
         out << join(cells, " | ") << '\n';
     }
+    return out.str();
+}
 
+std::string formatResult(const QueryResult& result) {
+    if (!result.ok) {
+        return std::string("ERROR [") + errorStageName(result.stage) + "] " +
+               result.error + '\n';
+    }
+
+    std::ostringstream out;
+    out << formatTable(result);
     out << "filas=" << result.row_count << '\n';
     out << std::fixed << std::setprecision(3);
     out << "tiempo=" << result.exec_ms << " ms\n";

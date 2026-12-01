@@ -1,0 +1,223 @@
+#include "execution_engine/seeder.hpp"
+#include "network/query_service.hpp"
+#include "network/tcp_client.hpp"
+#include "network/tcp_server.hpp"
+#include "semantic_analyzer/catalog.hpp"
+
+#include <arpa/inet.h>
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <iostream>
+#include <netinet/in.h>
+#include <string>
+#include <sys/socket.h>
+#include <thread>
+#include <unistd.h>
+#include <vector>
+
+namespace {
+int passed = 0;
+int failed = 0;
+
+#define CHECK(name, condition) do { \
+    if (condition) { ++passed; std::cout << "[OK]   " << name << '\n'; } \
+    else { ++failed; std::cout << "[FAIL] " << name << " (linea " << __LINE__ << ")\n"; } \
+} while (false)
+
+namespace fs = std::filesystem;
+
+struct TempDir {
+    fs::path path;
+
+    TempDir() {
+        static int counter = 0;
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        path = fs::temp_directory_path() /
+               ("eda_server_test_" + std::to_string(stamp) + "_" + std::to_string(++counter));
+        fs::create_directories(path);
+    }
+
+    ~TempDir() {
+        std::error_code error;
+        fs::remove_all(path, error);
+    }
+};
+
+std::string tablePart(const std::string& payload) {
+    const std::size_t line = payload.find('\n');
+    return line == std::string::npos ? std::string() : payload.substr(line + 1);
+}
+
+bool roundTrip(sql::TCPClient& client, const std::string& sql, sql::Response& response,
+               std::string& error) {
+    return client.roundTrip(sql, response, error);
+}
+
+bool abruptClose(std::uint16_t port) {
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return false;
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    if (::inet_pton(AF_INET, "127.0.0.1", &address.sin_addr) != 1 ||
+        ::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+        ::close(fd);
+        return false;
+    }
+    linger reset{};
+    reset.l_onoff = 1;
+    reset.l_linger = 0;
+    ::setsockopt(fd, SOL_SOCKET, SO_LINGER, &reset, sizeof(reset));
+    ::close(fd);
+    return true;
+}
+
+}  // namespace
+
+int main() {
+    TempDir temp;
+    const sql::Catalog catalog = sql::defaultSchema();
+
+    sql::SeedOptions seed;
+    seed.data_dir = temp.path.string();
+    seed.rows = 30;
+    seed.page_size = 256;
+    const sql::SeedResult seeded = sql::seedDatabase(seed);
+    CHECK("se pueblan 30 filas por tabla", seeded.ok);
+
+    sql::QueryOptions options;
+    options.data_dir = temp.path.string();
+    options.page_size = 256;
+
+    auto handler = [&catalog, options](const std::string& sql) {
+        return sql::executeQuery(sql, catalog, options);
+    };
+    auto reference = [&catalog, options](const std::string& sql) {
+        return sql::executeQuery(sql, catalog, options);
+    };
+
+    sql::TCPServer server(0, handler);
+    std::string error;
+    CHECK("el servidor inicia en puerto efimero", server.start(error));
+    CHECK("el puerto asignado es valido", server.boundPort() != 0);
+
+    std::thread serving([&server]() { server.serve(); });
+    const std::uint16_t port = server.boundPort();
+
+    const std::vector<std::string> queries = {
+        "SELECT * FROM estudiantes WHERE id = 7;",
+        "SELECT id, nombre FROM estudiantes WHERE activo;",
+        "SELECT titulo FROM cursos WHERE id = 3;",
+        "SELECT id FROM matriculas WHERE id = 5;",
+        "SELECT id FROM estudiantes WHERE id = 999;",
+    };
+    std::vector<sql::Response> expected;
+    expected.reserve(queries.size());
+    for (const std::string& query : queries) expected.push_back(reference(query));
+
+    const std::string second_query = "SELECT id FROM cursos WHERE id = 1;";
+    const sql::Response second_expected = reference(second_query);
+
+    std::atomic<int> ready{0};
+    std::atomic<bool> go{false};
+    std::atomic<int> errors{0};
+    std::vector<std::thread> clients;
+    for (std::size_t i = 0; i < queries.size(); ++i) {
+        clients.emplace_back([&, i]() {
+            sql::TCPClient client;
+            std::string connect_error;
+            const bool connected = client.connectTo("127.0.0.1", port, connect_error);
+            ready.fetch_add(1);
+            while (!go.load()) std::this_thread::yield();
+            if (!connected) {
+                errors.fetch_add(1);
+                return;
+            }
+
+            sql::Response response;
+            std::string io_error;
+            if (!roundTrip(client, queries[i], response, io_error) ||
+                response.status != expected[i].status ||
+                tablePart(response.payload) != tablePart(expected[i].payload)) {
+                errors.fetch_add(1);
+                return;
+            }
+
+            sql::Response second;
+            if (!roundTrip(client, second_query, second, io_error) ||
+                second.status != second_expected.status ||
+                tablePart(second.payload) != tablePart(second_expected.payload)) {
+                errors.fetch_add(1);
+            }
+        });
+    }
+    while (ready.load() < static_cast<int>(queries.size())) std::this_thread::yield();
+    go.store(true);
+    for (std::thread& client : clients) client.join();
+    CHECK("5 clientes concurrentes reciben exactamente su resultado", errors.load() == 0);
+
+    {
+        sql::TCPClient client;
+        std::string connect_error;
+        CHECK("conexion para errores", client.connectTo("127.0.0.1", port, connect_error));
+
+        sql::Response lexical;
+        CHECK("error lexico responde 1",
+              roundTrip(client, "SELECT @ FROM estudiantes;", lexical, error) &&
+                  lexical.status == sql::WireStatus::Lexical &&
+                  lexical.payload.find("linea 1") != std::string::npos);
+
+        sql::Response syntactic;
+        CHECK("error sintactico responde 2",
+              roundTrip(client, "SELECT FROM estudiantes;", syntactic, error) &&
+                  syntactic.status == sql::WireStatus::Syntactic);
+
+        sql::Response semantic;
+        CHECK("error semantico responde 3",
+              roundTrip(client, "SELECT nope FROM estudiantes;", semantic, error) &&
+                  semantic.status == sql::WireStatus::Semantic);
+
+        sql::Response valid;
+        CHECK("la misma conexion sigue viva tras errores",
+              roundTrip(client, "SELECT id FROM estudiantes WHERE id = 1;", valid, error) &&
+                  valid.status == sql::WireStatus::Ok &&
+                  valid.payload.find("filas=1 ") == 0);
+    }
+
+    {
+        sql::TCPClient client;
+        std::string connect_error;
+        sql::Response zero;
+        CHECK("consulta de cero filas responde OK",
+              client.connectTo("127.0.0.1", port, connect_error) &&
+                  roundTrip(client, "SELECT id FROM estudiantes WHERE id = 999;", zero,
+                            error) &&
+                  zero.status == sql::WireStatus::Ok &&
+                  zero.payload.find("filas=0 ") == 0);
+    }
+
+    CHECK("una desconexion abrupta no tumba el servidor", abruptClose(port));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    {
+        sql::TCPClient client;
+        std::string connect_error;
+        sql::Response response;
+        CHECK("el servidor sigue atendiendo tras la desconexion",
+              client.connectTo("127.0.0.1", port, connect_error) &&
+                  roundTrip(client, "SELECT id FROM estudiantes WHERE id = 2;", response, error) &&
+                  response.status == sql::WireStatus::Ok &&
+                  response.payload.find("filas=1 ") == 0);
+    }
+
+    sql::TCPClient idle;
+    std::string idle_error;
+    CHECK("conexion ociosa antes de apagar", idle.connectTo("127.0.0.1", port, idle_error));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    server.stop();
+    if (serving.joinable()) serving.join();
+    idle.close();
+
+    std::cout << "Resumen: " << passed << " OK, " << failed << " FAIL\n";
+    return failed == 0 ? 0 : 1;
+}
