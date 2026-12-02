@@ -212,7 +212,7 @@ de producción convendría un pool con límite y timeout.
 | `BTree` | Uno por consulta | Sin compartir; apunta a su propio `PageManager` |
 | Lista de clientes activos | Compartida en `TCPServer` | `std::mutex` |
 | Bandera de parada | Compartida | `std::atomic<bool>` |
-| Hilos workers | Solo el hilo de `serve()` los crea y los une | `join()` antes de salir |
+| Hilos workers | Solo el hilo de `serve()` los crea y los une | `std::mutex` + flag `std::atomic<bool>` por worker; `join()` al terminar cada cliente |
 
 La pieza clave es que `PageManager` no es thread-safe y el B+ tree guarda un puntero a su
 `PageManager`. Por eso no se comparte un `TableScanner` entre hilos: cada consulta abre
@@ -231,6 +231,11 @@ de transacciones y bloqueos.
 `TCPServer::stop()` activa la bandera atómica y hace `shutdown(SHUT_RDWR)` sobre todos los
 sockets de clientes activos. Esto desbloquea las lecturas de los workers. `serve()` sale
 del bucle, cierra el listener y hace `join()` de todos los hilos antes de retornar.
+
+Mientras el servidor está activo, cada worker marca un flag atómico `done` al cerrar su
+socket. En cada vuelta del bucle de `accept`, `serve()` hace `join()` de los workers
+terminados y los retira de la lista, de modo que los recursos de un hilo finalizado
+(pila, descriptor y entrada en la lista) se liberan sin esperar al apagado del servidor.
 
 En `db_server`, el manejador de `SIGINT`/`SIGTERM` solo escribe un byte en un pipe. Un hilo
 watcher hace `poll()` sobre el pipe y llama a `stop()` desde contexto de hilo normal, no
@@ -371,9 +376,9 @@ todas deben quedar verdes. La Tabla 1 resume los casos y comprobaciones de cada 
 | `test_literal` | 11 checks | OK |
 | `test_evaluator` | 25 checks | OK |
 | `test_storage_engine` | 18 checks | OK |
-| `test_executor` | 38 checks | OK |
+| `test_executor` | 39 checks | OK |
 | `test_protocol` | 26 checks | OK |
-| `test_server` | 13 checks | OK |
+| `test_server` | 14 checks | OK |
 
 Tabla 1. Suites y comprobaciones. `ctest`: 24/24 suites exitosas.
 
@@ -458,6 +463,22 @@ id
 Los tiempos son ilustrativos y dependen de la máquina y de la caché. En esta ejecución se
 observa la diferencia esperada entre una búsqueda por clave (submilisegundo) y un full
 scan sobre 1,000 filas (decenas de milisegundos), sin que eso afecte la corrección.
+
+La Tabla 2 relaciona cada prueba exigida en la sección 6 del enunciado con su evidencia.
+La transcripción `docs/evidencias/consultas_seccion6.txt` es una sesión real de `db_client`
+contra 1,000 filas por tabla con proyección completa y parcial, filtros compuestos sobre
+INT, FLOAT, VARCHAR y BOOLEAN, una consulta de 0 filas, los tres tipos de error y una
+consulta válida posterior por la misma conexión.
+
+| Prueba (§6 del enunciado) | Evidencia |
+|---|---|
+| 1. Proyección completa y parcial | `consultas_seccion6.txt` (`SELECT *` y `SELECT nombre, promedio`); suite `executor` |
+| 2. Filtros simples y compuestos | `consultas_seccion6.txt` (`AND`, `OR`, paréntesis; INT, FLOAT, VARCHAR, BOOLEAN); suites `evaluator` y `executor` |
+| 3. Consultas sin coincidencias | `consultas_seccion6.txt` (`filas=0`); cliente 3 de la sección 8.3; suite `server` |
+| 4. Concurrencia sobre la misma tabla | `stress_5_clientes.txt`, `concurrencia_5_clientes.txt`; suite `server` |
+| 5. Errores y desconexiones abruptas | `consultas_seccion6.txt` (LEXICO, SINTACTICO, SEMANTICO); `stress_5_clientes.txt` (cierre abrupto); suite `server` |
+
+Tabla 2. Trazabilidad de las pruebas de la sección 6.
 
 ## 8.4 Sanitizers
 
