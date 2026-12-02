@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <list>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -28,9 +29,18 @@ public:
     void serve();
     void stop();
     std::uint16_t boundPort() const { return bound_port_; }
+    // Hilos de cliente aun no unidos (activos o recien terminados).
+    std::size_t workerCount();
 
 private:
-    void handleClient(int fd);
+    struct Worker {
+        std::thread thread;
+        std::atomic<bool> done{false};
+    };
+
+    void handleClient(int fd, std::atomic<bool>& done);
+    void reapFinished();
+    void joinAll();
 
     std::uint16_t port_ = 0;
     std::uint16_t bound_port_ = 0;
@@ -39,7 +49,8 @@ private:
     std::atomic<bool> stop_{false};
     std::mutex clients_mutex_;
     std::unordered_set<int> clients_;
-    std::vector<std::thread> workers_;
+    std::mutex workers_mutex_;
+    std::list<Worker> workers_;  // list: direcciones estables para el flag done
 };
 
 }  // namespace sql

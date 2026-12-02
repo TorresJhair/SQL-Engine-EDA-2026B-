@@ -4,6 +4,7 @@
 #include <csignal>
 #include <cstring>
 #include <exception>
+#include <functional>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -30,9 +31,32 @@ TCPServer::~TCPServer() {
         ::close(listen_fd_);
         listen_fd_ = -1;
     }
-    for (std::thread& worker : workers_) {
-        if (worker.joinable()) worker.join();
+    joinAll();
+}
+
+std::size_t TCPServer::workerCount() {
+    std::lock_guard<std::mutex> lock(workers_mutex_);
+    return workers_.size();
+}
+
+void TCPServer::reapFinished() {
+    std::lock_guard<std::mutex> lock(workers_mutex_);
+    for (auto it = workers_.begin(); it != workers_.end();) {
+        if (it->done.load()) {
+            it->thread.join();
+            it = workers_.erase(it);
+        } else {
+            ++it;
+        }
     }
+}
+
+void TCPServer::joinAll() {
+    std::lock_guard<std::mutex> lock(workers_mutex_);
+    for (Worker& worker : workers_) {
+        if (worker.thread.joinable()) worker.thread.join();
+    }
+    workers_.clear();
 }
 
 bool TCPServer::start(std::string& error) {
@@ -102,6 +126,8 @@ void TCPServer::serve() {
     if (listen_fd_ < 0) return;
 
     while (!stop_.load()) {
+        // Une los hilos de clientes que ya se desconectaron para liberar sus recursos.
+        reapFinished();
         pollfd descriptor{};
         descriptor.fd = listen_fd_;
         descriptor.events = POLLIN;
@@ -134,20 +160,19 @@ void TCPServer::serve() {
         if (stop_.load()) {
             ::shutdown(client, SHUT_RDWR);
         }
-        workers_.emplace_back(&TCPServer::handleClient, this, client);
+        std::lock_guard<std::mutex> lock(workers_mutex_);
+        Worker& worker = workers_.emplace_back();
+        worker.thread = std::thread(&TCPServer::handleClient, this, client, std::ref(worker.done));
     }
 
     const int listen_fd = listen_fd_;
     listen_fd_ = -1;
     if (listen_fd >= 0) ::close(listen_fd);
 
-    for (std::thread& worker : workers_) {
-        if (worker.joinable()) worker.join();
-    }
-    workers_.clear();
+    joinAll();
 }
 
-void TCPServer::handleClient(int fd) {
+void TCPServer::handleClient(int fd, std::atomic<bool>& done) {
     while (!stop_.load()) {
         std::string sql;
         std::string error;
@@ -172,6 +197,7 @@ void TCPServer::handleClient(int fd) {
         clients_.erase(fd);
     }
     ::close(fd);
+    done.store(true);
 }
 
 }  // namespace sql
