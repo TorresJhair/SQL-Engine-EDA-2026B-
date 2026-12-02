@@ -12,6 +12,11 @@ salidas/
 *.pdf
 # Informe PDF de la Práctica 6: debe incluirse en el repositorio.
 !src/semantic_analyzer/LAB_06_Analizador_Semantico_AST_EDA.pdf
+# Informe final del trabajo: PDF, diagrama y capturas referenciados desde Markdown.
+!INFORME_TRABAJO_FINAL.pdf
+!docs/figures/*.dot
+!docs/figures/*.png
+!docs/evidencias/*.png
 # Diagramas fuente y PNG del informe semántico, referenciados desde Markdown.
 !src/semantic_analyzer/figures/*.dot
 !src/semantic_analyzer/figures/*.png

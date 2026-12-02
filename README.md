@@ -2,7 +2,10 @@
 
 Sistema modular para un servidor de base de datos relacional progresivo:
 - **Fase 1 (Almacenamiento e Índices):** Heap de páginas con *slotted page* y un índice B+ tree sobre él (`src/storage`, `src/index`). El árbol es de altura mínima alcanzable y sus nodos caben enteros en una página de 4096 B.
-- **Fase 2 (Front-end SQL):** Analizador léxico (`src/lexer`) y analizador sintáctico predictivo no recursivo LL(1) basado en pila y tabla $M[A, a]$ (`src/parser_ll1`).
+- **Fase 2 (Front-end SQL):** Analizador léxico (`src/lexer`) y analizador sintáctico predictivo no recursivo LL(1) basado en pila y tabla $M[A, a]$ (`src/parser_ll1`), más el análisis semántico y el AST decorado (`src/semantic_analyzer`).
+- **Trabajo final (Ejecución y Red):** Motor de ejecución sobre disco (`src/execution_engine`), servidor TCP multihilo (`db_server`) y cliente REPL (`db_client`) con protocolo binario documentado en `docs/protocolo.md`.
+
+El **informe técnico final** está en [`INFORME_TRABAJO_FINAL.pdf`](INFORME_TRABAJO_FINAL.pdf) (fuente Markdown: [`INFORME_TRABAJO_FINAL.md`](INFORME_TRABAJO_FINAL.md)); incluye arquitectura, sincronización, protocolo, pruebas y evidencias.
 
 ## 1. Entorno y dependencias
 
@@ -347,6 +350,34 @@ cmake -S . -B build-tsan -DEDA_ENABLE_TSAN=ON
 cmake --build build-tsan -j"$(nproc)"
 ctest --test-dir build-tsan --output-on-failure
 ```
+
+### Informe, diagrama y demo (Fase H)
+
+El informe final está en [`INFORME_TRABAJO_FINAL.pdf`](INFORME_TRABAJO_FINAL.pdf) y su
+fuente en [`INFORME_TRABAJO_FINAL.md`](INFORME_TRABAJO_FINAL.md). El diagrama de
+arquitectura se genera desde [`docs/figures/arquitectura_final.dot`](docs/figures/arquitectura_final.dot):
+
+```bash
+dot -Tpng docs/figures/arquitectura_final.dot -o docs/figures/arquitectura_final.png
+```
+
+Las evidencias de la ejecución concurrente están en
+[`docs/evidencias/`](docs/evidencias/): la sesión controlada con cinco clientes, la salida
+de `stress_clients.sh` y su captura. Para repetir la demo desde cero:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build -j"$(nproc)"
+ctest --test-dir build --output-on-failure
+
+rm -rf /tmp/eda-demo && mkdir -p /tmp/eda-demo
+./build/db_seed --data-dir /tmp/eda-demo --rows 1000 --reset
+./build/db_server --port 5432 --data-dir /tmp/eda-demo
+# en otra terminal: ./build/db_client --host 127.0.0.1 --port 5432
+```
+
+La carga automatizada con cinco clientes, errores y cierre abrupto se ejecuta con
+`./scripts/stress_clients.sh`; el ensayo completo queda por debajo de diez minutos.
 
 ## 3. Correr los tests
 
