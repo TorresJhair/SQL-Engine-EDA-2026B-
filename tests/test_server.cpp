@@ -273,6 +273,12 @@ int main() {
                   rowsPrefix(response.payload) == "filas=1" && hasSummary(response.payload));
     }
 
+    // Los workers de clientes ya desconectados deben unirse sin esperar al apagado.
+    for (int i = 0; i < 50 && server.workerCount() != 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    CHECK("los hilos de clientes desconectados se liberan", server.workerCount() == 0);
+
     sql::TCPClient idle;
     std::string idle_error;
     CHECK("conexion ociosa antes de apagar", idle.connectTo("127.0.0.1", port, idle_error));

@@ -378,7 +378,7 @@ usa `int64_t` y promociona a `double`; el evaluador cortocircuita `AND`/`OR`, de
 división por cero y desbordes; `TableScanner` degrada a scan si el índice falta o es
 inválido; `QueryExecutor` usa índice solo con `clave = IntLit` en un `AND` sin `OR` y
 `formatter` imprime tabla, `filas=` y `tiempo=`. Suites nuevas: `scalar` (13),
-`literal` (11), `evaluator` (25), `storage_engine` (18) y `executor` (38), con
+`literal` (11), `evaluator` (25), `storage_engine` (18) y `executor` (38; 39 con la alineación de encabezados), con
 `ctest` 22/22 en ese momento. La Fase F movió las fuentes de `execution_engine` a
 `phase2_core`, junto con `network` y `Threads::Threads`.
 
@@ -419,7 +419,7 @@ resultado; un cliente inválido o desconectado no afecta al resto; `0 filas` res
 por cliente, `poll` para el accept, `SO_REUSEADDR`, `SIGPIPE` ignorado y `join` al parar.
 `query_service` mapea errores a `status` y arma los payloads `OK`/`ERROR`; `db_server`
 hace preflight con `TableScanner` sin crear archivos; `db_client` es un REPL con RTT.
-Suites nuevas: `protocol` (26) y `server` (13), con `ctest` 24/24.
+Suites nuevas: `protocol` (26) y `server` (13; 14 con la liberación de hilos), con `ctest` 24/24.
 
 ### Fase G — Pruebas de carga y concurrencia
 
@@ -438,7 +438,7 @@ Tareas:
 
 **Aceptación:** todas las suites verdes; TSan sin carreras; script de estrés reproducible.
 
-**Estado:** completada. `test_server` mantiene 13 checks e incluye 5 clientes concurrentes,
+**Estado:** completada. `test_server` mantiene 14 checks e incluye 5 clientes concurrentes,
 errores intercalados, misma tabla/tablas distintas, 0 filas, cierre abrupto y verificación
 de `filas=`/`tiempo_ms=`. `scripts/stress_clients.sh` puebla 1,000 filas por tabla en un
 directorio temporal, levanta el servidor en puerto efímero, lanza 5 clientes, comprueba
@@ -464,7 +464,7 @@ Tareas:
 **Estado:** completada. `INFORME_TRABAJO_FINAL.md` y `INFORME_TRABAJO_FINAL.pdf`
 (documento de 14 páginas) cubren arquitectura, sincronización, protocolo, pruebas,
 evidencias y demo. El diagrama se genera desde `docs/figures/arquitectura_final.dot` y las
-capturas están en `docs/evidencias/` (`concurrencia_5_clientes.txt`,
+capturas están en `docs/evidencias/` (`concurrencia_5_clientes.txt`, `consultas_seccion6.txt`,
 `stress_5_clientes.txt` y `stress_5_clientes.png`). `README.md` y `docs/protocolo.md`
 enlazan el informe y la demo. Verificación: build limpio, `ctest` 24/24, TSan 24/24,
 `stress_clients.sh` 42/42 normal y 42/42 con TSan.
