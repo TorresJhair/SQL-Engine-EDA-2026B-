@@ -142,6 +142,17 @@ int main() {
     }
 
     {
+        // "Curso10" es mas ancho que el encabezado "titulo": la cabecera debe rellenarse.
+        const sql::QueryResult r = run_default("SELECT titulo FROM cursos WHERE id = 10;");
+        const std::string text = sql::formatTable(r);
+        const std::size_t first = text.find('\n');
+        const std::size_t second = text.find('\n', first + 1);
+        CHECK("encabezado alineado con la regla",
+              r.ok && first != std::string::npos && second != std::string::npos &&
+                  first == second - first - 1);
+    }
+
+    {
         const sql::QueryResult r = run_default(
             "SELECT edad, nombre, edad FROM estudiantes WHERE id = 3;");
         CHECK("proyeccion con orden y duplicados", r.ok && r.row_count == 1 &&
