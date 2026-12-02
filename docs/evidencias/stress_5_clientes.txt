@@ -1,0 +1,48 @@
+Evidencia de carga y concurrencia (Fase G)
+Comando: ./scripts/stress_clients.sh --no-build
+Datos: 1,000 filas por tabla; 5 clientes; misma tabla y tablas distintas; errores intercalados; 0 filas; full scan; cierre abrupto.
+
+[OK]   se pueblan 1000 filas por tabla
+[OK]   db_server escucha en el puerto efimero 34829
+[OK]   los 5 clientes terminan correctamente
+[OK]   cliente 0 recibe 5 respuestas con filas y tiempo
+[OK]   cliente 0 recibe Est1
+[OK]   cliente 0 recibe Est2
+[OK]   cliente 0 recibe Est3
+[OK]   cliente 0 recibe Est4
+[OK]   cliente 0 recibe Est5
+[OK]   cliente 0 no mezcla resultados de cursos
+[OK]   cliente 0 no mezcla resultados del otro bloque
+[OK]   cliente 1 recibe error lexico
+[OK]   cliente 1 recibe error sintactico
+[OK]   cliente 1 recibe error semantico
+[OK]   cliente 1 sigue vivo y recibe 3 respuestas validas
+[OK]   cliente 1 recibe Est2
+[OK]   cliente 1 recibe Curso1
+[OK]   cliente 1 recibe Est3
+[OK]   cliente 1 no mezcla cursos ajenos
+[OK]   cliente 2 obtiene 500 filas en el scan
+[OK]   cliente 2 obtiene cero filas
+[OK]   cliente 2 no mezcla resultados ajenos
+[OK]   cliente 2 no mezcla cursos ajenos
+[OK]   cliente 3 recibe 3 respuestas con filas y tiempo
+[OK]   cliente 3 recibe Curso3
+[OK]   cliente 3 recibe Est7
+[OK]   cliente 3 no mezcla resultados ajenos
+[OK]   cliente 3 no mezcla cursos ajenos
+[OK]   cliente 4 recibe 5 respuestas con filas y tiempo
+[OK]   cliente 4 recibe Est6
+[OK]   cliente 4 recibe Est7
+[OK]   cliente 4 recibe Est8
+[OK]   cliente 4 recibe Est9
+[OK]   cliente 4 recibe Est10
+[OK]   cliente 4 no mezcla resultados ajenos
+[OK]   cliente 4 no mezcla cursos ajenos
+[OK]   se simula un cierre abrupto de cliente
+[OK]   el servidor sigue vivo tras el cierre abrupto
+[OK]   el servidor atiende una consulta final
+[OK]   la consulta final trae Est1
+[OK]   db_server se detiene con SIGTERM
+[OK]   sin reportes de ThreadSanitizer
+
+Resumen: 42 OK, 0 FAIL

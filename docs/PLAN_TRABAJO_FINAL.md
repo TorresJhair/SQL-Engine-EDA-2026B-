@@ -461,6 +461,14 @@ Tareas:
 
 **Aceptación:** PDF en repo y aula; demo reproducible en <10 min.
 
+**Estado:** completada. `INFORME_TRABAJO_FINAL.md` y `INFORME_TRABAJO_FINAL.pdf`
+(documento de 14 páginas) cubren arquitectura, sincronización, protocolo, pruebas,
+evidencias y demo. El diagrama se genera desde `docs/figures/arquitectura_final.dot` y las
+capturas están en `docs/evidencias/` (`concurrencia_5_clientes.txt`,
+`stress_5_clientes.txt` y `stress_5_clientes.png`). `README.md` y `docs/protocolo.md`
+enlazan el informe y la demo. Verificación: build limpio, `ctest` 24/24, TSan 24/24,
+`stress_clients.sh` 42/42 normal y 42/42 con TSan.
+
 ---
 
 ## 5. Cambios de CMake

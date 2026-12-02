@@ -1,4 +1,4 @@
-# Protocolo TCP — Fase F
+# Protocolo TCP — Fase F y trabajo final
 
 El cliente y el servidor intercambian **una trama por sentencia SQL** sobre TCP. TCP es un
 flujo de bytes: no conserva los límites de escritura, así que ambos extremos leen hasta
@@ -100,6 +100,20 @@ linea 1, columna 8: la columna 'nope' no pertenece a la tabla 'estudiantes'
 5. Al desconectarse el cliente, el worker termina y libera su socket. `stop()` hace
    `shutdown` de los clientes activos y `serve()` hace `join` de los workers antes de
    salir.
+
+## Concurrencia
+
+El protocolo está pensado para varias conexiones simultáneas. Cada conexión tiene su
+propio socket y su propio hilo en el servidor, y cada consulta crea su propio
+`TableScanner`/`PageManager`; el catálogo se comparte en solo lectura. Por eso dos
+clientes pueden consultar la misma tabla o tablas distintas sin compartir cursores ni
+buffers.
+
+La prueba automatizada `./scripts/stress_clients.sh` lanza cinco clientes, intercala
+errores y valida que cada uno reciba exactamente sus tramas. La suite `test_server`
+también cubre cinco clientes, misma tabla, tablas distintas, cero filas y cierre abrupto.
+El detalle de la arquitectura y de la estrategia de sincronización está en
+[`INFORME_TRABAJO_FINAL.pdf`](../INFORME_TRABAJO_FINAL.pdf).
 
 ## Uso
 

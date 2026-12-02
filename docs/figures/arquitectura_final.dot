@@ -1,0 +1,43 @@
+digraph ArquitecturaFinal {
+    graph [rankdir=TB, newrank=true, bgcolor="#ffffff", pad="0.32", nodesep="0.35", ranksep="0.52", splines=polyline, fontname="DejaVu Sans", fontsize=18, labelloc=t, label="Arquitectura cliente-servidor multihilo del motor SQL"];
+    node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10, margin="0.16,0.10", color="#526579", penwidth=1.25];
+    edge [fontname="DejaVu Sans", fontsize=9, color="#526579", fontcolor="#34465a", arrowsize=0.75, penwidth=1.15];
+
+    subgraph cluster_clients {
+        label="Clientes"; style="rounded,filled"; color="#b9cde0"; fillcolor="#f7faff"; fontsize=12;
+        client [label="db_client × 5\nREPL: acumula hasta ';'  •  tabla, filas, tiempo y RTT", fillcolor="#e8f1fb", color="#356a9a"];
+    }
+
+    channel [label="Canal TCP\npetición: [len:u32 BE][SQL UTF-8], ≤ 1 MiB\nrespuesta: [status:u8][len:u32 BE][payload]  •  OK / LEXICO / SINTACTICO / SEMANTICO / EJECUCION / INTERNO", fillcolor="#f3effb", color="#7556a5"];
+
+    subgraph cluster_server {
+        label="db_server: un hilo por conexión"; style="rounded,filled"; color="#b8d4c5"; fillcolor="#f7fcf9"; fontsize=12;
+
+        listener [label="TCPServer\nsocket + SO_REUSEADDR\nbind + listen + poll accept\nSIGPIPE ignorado", fillcolor="#edf7f2", color="#3d8061"];
+        worker [label="Worker por cliente\nreadRequest / writeResponse\nvida ligada a la conexión", fillcolor="#edf7f2", color="#3d8061"];
+        compile [label="compileSelect()\nLexer → Parser LL(1) → Semántico\nAST tipado + diagnósticos", fillcolor="#f3effb", color="#7556a5"];
+        executor [label="QueryExecutor\nfiltro WHERE + proyección\nfilas y tiempo_ms", fillcolor="#f3effb", color="#7556a5"];
+        scanner [label="TableScanner / PageManager\ncursor, buffers y páginas por consulta", fillcolor="#edf7f2", color="#3d8061"];
+        formatter [label="formatter\nprimera línea: filas + tiempo\ntabla con encabezados", fillcolor="#edf7f2", color="#3d8061"];
+        catalog [label="Catalog inmutable\nmetadatos, ordinales, tipos y rutas\ncompartido en solo lectura", fillcolor="#fff4d6", color="#b17a00"];
+    }
+
+    subgraph cluster_storage {
+        label="Disco"; style="rounded,filled"; color="#d5c8e6"; fillcolor="#fbf9fe"; fontsize=12;
+        heap [label="HeapFiles\ndata/<tabla>.db\npáginas ranuradas", shape=cylinder, fillcolor="#e8f1fb", color="#356a9a"];
+        index [label="Índice B+ Tree\nindex/<tabla>.db\nclave = literal INT", shape=cylinder, fillcolor="#e8f1fb", color="#356a9a"];
+    }
+
+    client -> channel [label="SQL"];
+    channel -> listener [label="trama"];
+    listener -> worker [label="accept"];
+    worker -> compile;
+    compile -> executor;
+    executor -> scanner [label="heap o índice"];
+    scanner -> heap;
+    scanner -> index;
+    executor -> formatter;
+    formatter -> channel [label="respuesta", style=dashed, constraint=false, color="#7556a5", fontcolor="#7556a5"];
+    catalog -> compile [label="esquema", style=dashed, color="#b17a00", fontcolor="#8a5f00"];
+    { rank=same; compile; catalog; }
+}

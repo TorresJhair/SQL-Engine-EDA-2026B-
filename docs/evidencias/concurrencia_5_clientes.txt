@@ -1,0 +1,90 @@
+Evidencia de concurrencia: 5 clientes TCP sobre un mismo db_server
+Fecha de captura: 2026-12-01 12:18:48 -05
+Datos: db_seed --rows 1000 --reset; puerto efimero 33553
+
+== Arranque del servidor ==
+preflight cursos: heap ok, indice ok
+preflight estudiantes: heap ok, indice ok
+preflight matriculas: heap ok, indice ok
+db_server escuchando en 0.0.0.0:33553 (data-dir=<dir-temporal>, page-size=4096)
+Ctrl+C para detener
+db_server detenido
+
+== Cliente 1: misma tabla estudiantes, busqueda por clave y full scan ==
+-- entrada --
+SELECT id, nombre FROM estudiantes WHERE id = 7;
+SELECT id, nombre FROM estudiantes WHERE nombre = 'Est7';
+-- salida --
+Conectado a 127.0.0.1:33553. Escribe una consulta terminada en ';'.
+sql> filas=1 tiempo_ms=0.339
+id | nombre
+---+-------
+7  | Est7  
+[cliente] RTT=2.236 ms
+sql> filas=1 tiempo_ms=17.245
+id | nombre
+---+-------
+7  | Est7  
+[cliente] RTT=18.743 ms
+sql> -- codigo de salida: 0 --
+
+== Cliente 2: misma tabla estudiantes, 0 filas y clave simple ==
+-- entrada --
+SELECT id FROM estudiantes WHERE id = 999999;
+SELECT id FROM estudiantes WHERE id = 8;
+-- salida --
+Conectado a 127.0.0.1:33553. Escribe una consulta terminada en ';'.
+sql> filas=0 tiempo_ms=0.267
+id
+--
+[cliente] RTT=1.971 ms
+sql> filas=1 tiempo_ms=0.230
+id
+--
+8 
+[cliente] RTT=1.525 ms
+sql> -- codigo de salida: 0 --
+
+== Cliente 3: tabla cursos, fila existente y 0 filas ==
+-- entrada --
+SELECT titulo FROM cursos WHERE id = 3;
+SELECT * FROM cursos WHERE id = 1001;
+-- salida --
+Conectado a 127.0.0.1:33553. Escribe una consulta terminada en ';'.
+sql> filas=1 tiempo_ms=0.279
+titulo
+------
+Curso3
+[cliente] RTT=1.813 ms
+sql> filas=0 tiempo_ms=0.198
+id | titulo | creditos
+---+--------+---------
+[cliente] RTT=1.455 ms
+sql> -- codigo de salida: 0 --
+
+== Cliente 4: tabla matriculas ==
+-- entrada --
+SELECT id, estudiante_id, curso_id, nota FROM matriculas WHERE estudiante_id = 7;
+-- salida --
+Conectado a 127.0.0.1:33553. Escribe una consulta terminada en ';'.
+sql> filas=1 tiempo_ms=10.391
+id | estudiante_id | curso_id | nota
+---+---------------+----------+-----
+7  | 7             | 7        | 5.06
+[cliente] RTT=12.072 ms
+sql> -- codigo de salida: 0 --
+
+== Cliente 5: error semantico seguido de consulta valida en la misma conexion ==
+-- entrada --
+SELECT nope FROM estudiantes;
+SELECT id FROM cursos WHERE id = 1;
+-- salida --
+Conectado a 127.0.0.1:33553. Escribe una consulta terminada en ';'.
+sql> ERROR [SEMANTICO] linea 1, columna 8: la columna 'nope' no pertenece a la tabla 'estudiantes'
+[cliente] RTT=1.375 ms
+sql> filas=1 tiempo_ms=0.300
+id
+--
+1 
+[cliente] RTT=1.898 ms
+sql> -- codigo de salida: 0 --
