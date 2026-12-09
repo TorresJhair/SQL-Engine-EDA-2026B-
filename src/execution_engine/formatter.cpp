@@ -79,6 +79,7 @@ std::string formatTable(const QueryResult& result) {
     }
 
     std::ostringstream out;
+    for (size_t i = 0; i < headers.size(); ++i) headers[i] = pad(headers[i], widths[i]);
     out << join(headers, " | ") << '\n';
     std::vector<std::string> rule;
     rule.reserve(widths.size());

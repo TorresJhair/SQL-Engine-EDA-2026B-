@@ -363,7 +363,7 @@ dot -Tpng docs/figures/arquitectura_final.dot -o docs/figures/arquitectura_final
 
 Las evidencias de la ejecución concurrente están en
 [`docs/evidencias/`](docs/evidencias/): la sesión controlada con cinco clientes, la salida
-de `stress_clients.sh` y su captura. Para repetir la demo desde cero:
+de `stress_clients.sh` y su captura, y una sesión con las pruebas de la sección 6 del enunciado (`consultas_seccion6.txt`). Para repetir la demo desde cero:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug

@@ -1,0 +1,50 @@
+$ db_client --host 127.0.0.1 --port 5432 < consultas.sql
+Conectado a 127.0.0.1:5432. Escribe una consulta terminada en ';'.
+sql> filas=3 tiempo_ms=1.953
+id | nombre | edad | promedio | activo
+---+--------+------+----------+-------
+1  | Est1   | 18   | 10       | true  
+2  | Est2   | 19   | 10.01    | false 
+3  | Est3   | 20   | 10.02    | true  
+[cliente] RTT=3.068 ms
+sql> filas=3 tiempo_ms=1.044
+nombre | promedio
+-------+---------
+Est4   | 10.03   
+Est5   | 10.04   
+Est6   | 10.05   
+[cliente] RTT=1.631 ms
+sql> filas=2 tiempo_ms=1.590
+id  | nombre
+----+-------
+961 | Est961
+991 | Est991
+[cliente] RTT=2.330 ms
+sql> filas=3 tiempo_ms=1.517
+id | titulo  | creditos
+---+---------+---------
+1  | Curso1  | 1       
+2  | Curso2  | 2       
+10 | Curso10 | 4       
+[cliente] RTT=2.211 ms
+sql> filas=1 tiempo_ms=0.819
+id | curso_id | nota
+---+----------+-----
+1  | 1        | 5   
+[cliente] RTT=1.610 ms
+sql> filas=0 tiempo_ms=1.104
+id | estudiante_id | curso_id | nota
+---+---------------+----------+-----
+[cliente] RTT=1.731 ms
+sql> ERROR [LEXICO] linea 1, columna 8: caracter no admitido
+[cliente] RTT=0.078 ms
+sql> ERROR [SINTACTICO] linea 1, columna 11: se esperaba uno de {KEYWORD_FROM, COMMA}, se encontro 'cursos' (IDENTIFIER)
+[cliente] RTT=0.365 ms
+sql> ERROR [SEMANTICO] linea 1, columna 8: la columna 'nota' no pertenece a la tabla 'estudiantes'
+[cliente] RTT=0.395 ms
+sql> filas=1 tiempo_ms=0.293
+id
+--
+1 
+[cliente] RTT=0.629 ms
+sql> 
