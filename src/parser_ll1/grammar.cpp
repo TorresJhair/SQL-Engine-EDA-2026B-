@@ -16,7 +16,7 @@ Symbol n(NonTerminal nt) { return Symbol::nonterm(nt); }
 
 Grammar::Grammar() {
     // Gramatica LL(1) estricta (sin recursion izquierda y factorizada). La
-    // numeracion de los comentarios coincide con src/parser/grammar.md.
+    // numeracion de los comentarios coincide con docs/gramatica-ll1.md.
     productions_ = {
         // 1
         {NT::Consulta, {t(T::KEYWORD_SELECT), n(NT::Proyeccion), t(T::KEYWORD_FROM),

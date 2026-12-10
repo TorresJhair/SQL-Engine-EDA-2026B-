@@ -5,7 +5,20 @@ Sistema modular para un servidor de base de datos relacional progresivo:
 - **Fase 2 (Front-end SQL):** Analizador léxico (`src/lexer`) y analizador sintáctico predictivo no recursivo LL(1) basado en pila y tabla $M[A, a]$ (`src/parser_ll1`), más el análisis semántico y el AST decorado (`src/semantic_analyzer`).
 - **Trabajo final (Ejecución y Red):** Motor de ejecución sobre disco (`src/execution_engine`), servidor TCP multihilo (`db_server`) y cliente REPL (`db_client`) con protocolo binario documentado en `docs/protocolo.md`.
 
-El **informe técnico final** está en [`INFORME_TRABAJO_FINAL.pdf`](INFORME_TRABAJO_FINAL.pdf) (fuente Markdown: [`INFORME_TRABAJO_FINAL.md`](INFORME_TRABAJO_FINAL.md)); incluye arquitectura, sincronización, protocolo, pruebas y evidencias.
+Documentación técnica en [`docs/`](docs/):
+
+| Documento | Contenido |
+|---|---|
+| [`storage-tuple.md`](docs/storage-tuple.md) | formato binario de la tupla y de la página ranurada |
+| [`page-manager.md`](docs/page-manager.md) | archivo paginado, metadatos y `HeapFile` |
+| [`btree-node.md`](docs/btree-node.md) | formato en bytes del nodo del Árbol B+ y cálculo de `t` |
+| [`btree-insert.md`](docs/btree-insert.md) | inserción, splits, duplicados y carga masiva del Árbol B+ |
+| [`gramatica-ll1.md`](docs/gramatica-ll1.md) | gramática LL(1), conjuntos FIRST/FOLLOW y tabla `M[A, a]` |
+| [`sdt-ast.md`](docs/sdt-ast.md) | traducción dirigida por la sintaxis, AST y reglas semánticas |
+| [`protocolo.md`](docs/protocolo.md) | protocolo TCP entre `db_client` y `db_server` |
+| [`evidencias/`](docs/evidencias/) | salidas de las pruebas de concurrencia y de la sección 6 del enunciado |
+
+Los informes de las prácticas anteriores están en `src/parser_ll1/LAB_05_EDA.pdf` (analizador sintáctico) y `src/semantic_analyzer/LAB_06_Analizador_Semantico_AST_EDA.pdf` (analizador semántico).
 
 ## 1. Entorno y dependencias
 
@@ -238,9 +251,9 @@ y PDF**, así que la opción 4 produce las dos imágenes sin configurar nada. Si
 `dot` no está, el programa avisa, deja el `.dot` igual y sigue: el `.dot` siempre es válido y
 se puede convertir a mano con `dot -Tsvg tree.dot -o tree.svg`.
 
-### Analizador léxico y sintáctico SQL (Fase 2)
+### Compilador SQL: léxico, sintáctico y semántico
 
-El proyecto incluye las herramientas de línea de comandos del analizador léxico (`src/lexer`) y sintáctico predictivo LL(1) (`src/parser_ll1`):
+El proyecto incluye las herramientas de línea de comandos del analizador léxico (`src/lexer`), sintáctico predictivo LL(1) (`src/parser_ll1`) y semántico (`src/semantic_analyzer`):
 
 ```bash
 # Compilar los ejecutables de la Fase 2
@@ -260,9 +273,42 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;" | ./build/lexer
 
 # Volcar las 41 producciones BNF, conjuntos FIRST/FOLLOW y tabla de parseo M[A, a]
 ./build/parser --grammar
+
+# 3. Analizador semantico (Practica 6): valida contra el catalogo e imprime el AST decorado
+echo "SELECT nombre, edad FROM estudiantes WHERE edad > 18 AND activo;" | ./build/semantic
+./build/semantic --schema src/semantic_analyzer/schema.csv consulta.sql
 ```
 
-### Poblador de datos (Fase D)
+**Analizador léxico.** Reconoce las palabras reservadas `SELECT`, `FROM`, `WHERE`, `AND`,
+`OR`, `TRUE` y `FALSE` sin distinguir mayúsculas; identificadores ASCII (letras, dígitos y
+`_`, sin empezar por dígito); literales enteros, decimales y en notación científica
+(`42`, `3.14`, `1e-10`); cadenas entre comillas simples (`''` representa una comilla); los
+operadores `= <> != < > <= >= + - * /` y los signos `, ; * ( )`. Cada token lleva línea y
+columna. Los caracteres no admitidos, las cadenas sin cerrar y los números mal formados
+(`12.`, `12abc`) se reportan como errores léxicos. Códigos de salida del CLI: `0` sin
+errores, `1` con errores léxicos, `2` uso incorrecto o archivo ilegible.
+
+**Analizador sintáctico LL(1).** No es recursivo: usa una pila explícita y la tabla
+`M[A, a]`, construida desde FIRST y FOLLOW sin conflictos. En cada paso empareja un
+terminal o expande el no terminal del tope. Una celda vacía o un terminal que no coincide
+producen un error con línea, columna y los tokens esperados; los errores léxicos se
+propagan como fallo del análisis. La traza muestra, por paso, la pila, la entrada restante
+y la acción. Los ejemplos de `src/parser_ll1/examples/` cubren consultas válidas, palabra
+clave fuera de orden, tabla omitida, falta de `;` y error léxico. La especificación formal
+está en [`docs/gramatica-ll1.md`](docs/gramatica-ll1.md).
+
+**Analizador semántico.** `buildAst()` construye el AST a partir de la derivación del
+parser (traducción dirigida por la sintaxis) y `analyze()` lo valida contra el catálogo:
+la tabla y las columnas deben existir (sin distinguir mayúsculas), `SELECT *` se expande en
+orden, y los tipos del `WHERE` se verifican (aritmética y orden solo numéricos, con
+promoción `INT`→`FLOAT`; igualdad entre tipos compatibles; `AND`/`OR` booleanos). Cada
+columna resuelta queda anotada con su tipo y su ordinal. Las columnas repetidas en la
+proyección generan una advertencia. El catálogo (`Catalog`, alias `CatalogManager`) se
+carga del esquema por defecto o de un CSV `tabla,columna,tipo[,pk]`
+([`schema.csv`](src/semantic_analyzer/schema.csv)); la columna `pk` define la clave del
+índice y debe ser `INT`. El detalle está en [`docs/sdt-ast.md`](docs/sdt-ast.md).
+
+### Poblador de datos
 
 `db_seed` genera las tablas del catálogo (por defecto `estudiantes`, `cursos` y
 `matriculas`) con claves únicas, heaps e índices B+ listos para el servidor:
@@ -284,14 +330,14 @@ El manifiesto `data/manifest.txt` registra `format_version`, `page_size`, `rows`
 clave indexada de cada tabla. Sin `--reset`, si ya hay datos, el programa aborta sin
 duplicarlos.
 
-### Motor de ejecución (Fase E)
+### Motor de ejecución
 
 `semantic` usa `compileSelect()` (`semantic_analyzer/pipeline.*`), que devuelve
 diagnósticos con etapa (`lexico`, `sintactico`, `semantico`) sin imprimir ni terminar el
 proceso. La capa `execution_engine` añade `Scalar`, literales, evaluador, `TableScanner`,
-`QueryExecutor` y `formatter`; el servidor de la Fase F los reutiliza.
+`QueryExecutor` y `formatter`; el servidor los reutiliza.
 
-### Servidor concurrente y cliente (Fase F)
+### Servidor concurrente y cliente
 
 `db_server` atiende cada conexión TCP en un hilo independiente y ejecuta el pipeline
 `compileSelect()` + `QueryExecutor` con un `TableScanner`/`PageManager` propio por
@@ -328,7 +374,7 @@ SELECT titulo FROM cursos WHERE id = 3;
 tests). Los errores léxicos, sintácticos, semánticos y de ejecución no cierran la
 conexión; una desconexión abrupta solo termina el worker de ese cliente.
 
-### Carga y concurrencia (Fase G)
+### Carga y concurrencia
 
 `scripts/stress_clients.sh` puebla un directorio temporal con 1,000 filas por tabla,
 levanta `db_server` en un puerto efímero y lanza 5 `db_client` en paralelo. La carga mezcla
@@ -351,10 +397,9 @@ cmake --build build-tsan -j"$(nproc)"
 ctest --test-dir build-tsan --output-on-failure
 ```
 
-### Informe, diagrama y demo (Fase H)
+### Diagrama y demo
 
-El informe final está en [`INFORME_TRABAJO_FINAL.pdf`](INFORME_TRABAJO_FINAL.pdf) y su
-fuente en [`INFORME_TRABAJO_FINAL.md`](INFORME_TRABAJO_FINAL.md). El diagrama de
+El diagrama de
 arquitectura se genera desde [`docs/figures/arquitectura_final.dot`](docs/figures/arquitectura_final.dot):
 
 ```bash
@@ -402,9 +447,9 @@ Hay un `add_test` por suite, así que una suite roja se ve sola en el informe en
 desaparecer dentro de un "los tests fallan". Las 24 suites son:
 - **Fase 1 (Almacenamiento e Índices):** `value`, `tuple`, `datagen`, `storage`, `tree_printer`, `page_manager`, `btree_node`, `btree_write`, `btree_read` e `invariants`.
 - **Fase 2 (Léxico, Sintáctico y Semántico):** `lexer`, `token`, `parser`, `catalog`, `ast` y `semantic`.
-- **Fase D (Poblador):** `seeder`.
-- **Fase E (Motor de ejecución):** `scalar`, `literal`, `evaluator`, `storage_engine` y `executor`.
-- **Fase F (Red concurrente):** `protocol` y `server`.
+- **Poblador:** `seeder`.
+- **Motor de ejecución:** `scalar`, `literal`, `evaluator`, `storage_engine` y `executor`.
+- **Red concurrente:** `protocol` y `server`.
 
 Dos reglas del harness que no son arbitrarias:
 
@@ -545,10 +590,8 @@ CSV es un extra, no un requisito.
 `benchmark_timing_4096.png` con el tiempo de búsqueda en el eje Y, y
 `benchmark_pages_256.png` y `benchmark_pages_4096.png` con las páginas leídas. El eje X es `N`
 y el Y es logarítmico en ambas métricas, con escala compartida entre los dos gráficos de cada
-una. La metodología, el formato del CSV y las instrucciones de instalación están en
-[`docs/benchmark-method.md`](docs/benchmark-method.md) y en la
+una. El formato del CSV y las instrucciones de instalación están en la
 [sección 2](#exportar-el-benchmark-a-csv-y-generar-los-gráficos).
 
-La metodología, el formato de `FileMeta` y las limitaciones de las métricas se describen en
-[`docs/benchmark-method.md`](docs/benchmark-method.md) y
+El formato de `FileMeta` y las limitaciones de las métricas se describen en
 [`docs/page-manager.md`](docs/page-manager.md).

@@ -1,4 +1,4 @@
-# Protocolo TCP — Fase F y trabajo final
+# Protocolo TCP entre db_client y db_server
 
 El cliente y el servidor intercambian **una trama por sentencia SQL** sobre TCP. TCP es un
 flujo de bytes: no conserva los límites de escritura, así que ambos extremos leen hasta
@@ -112,8 +112,6 @@ buffers.
 La prueba automatizada `./scripts/stress_clients.sh` lanza cinco clientes, intercala
 errores y valida que cada uno reciba exactamente sus tramas. La suite `test_server`
 también cubre cinco clientes, misma tabla, tablas distintas, cero filas y cierre abrupto.
-El detalle de la arquitectura y de la estrategia de sincronización está en
-[`INFORME_TRABAJO_FINAL.pdf`](../INFORME_TRABAJO_FINAL.pdf).
 
 ## Uso
 

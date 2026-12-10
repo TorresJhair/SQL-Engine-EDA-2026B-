@@ -16,7 +16,7 @@ izquierdo que una cola recibe para asociar a la izquierda).
 ### Atributos y reglas de traducción
 
 La tabla especifica el SDT sobre la gramática de
-[`grammar.md`](../parser_ll1/grammar.md). Los atributos `.val` son sintetizados. `.in` es
+[`gramatica-ll1.md`](gramatica-ll1.md). Los atributos `.val` son sintetizados. `.in` es
 heredado y transporta el árbol acumulado por una cola recursiva. Los terminales token
 exponen `lexeme`, `type`, `line` y `column`.
 
