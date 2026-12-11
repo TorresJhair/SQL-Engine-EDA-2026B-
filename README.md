@@ -280,7 +280,8 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad > 18 AND activo;" | ./buil
 ```
 
 **Analizador léxico.** Reconoce las palabras reservadas `SELECT`, `FROM`, `WHERE`, `AND`,
-`OR`, `TRUE` y `FALSE` sin distinguir mayúsculas; identificadores ASCII (letras, dígitos y
+`OR`, `TRUE`, `FALSE`, `INSERT`, `INTO`, `VALUES`, `CREATE`, `TABLE`, `DATABASE`, `USE`,
+`PRIMARY` y `KEY` sin distinguir mayúsculas; identificadores ASCII (letras, dígitos y
 `_`, sin empezar por dígito); literales enteros, decimales y en notación científica
 (`42`, `3.14`, `1e-10`); cadenas entre comillas simples (`''` representa una comilla); los
 operadores `= <> != < > <= >= + - * /` y los signos `, ; * ( )`. Cada token lleva línea y

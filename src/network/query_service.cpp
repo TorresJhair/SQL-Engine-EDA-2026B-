@@ -102,7 +102,7 @@ std::string formatOkPayload(const QueryResult& result) {
     std::ostringstream out;
     out << "filas=" << result.row_count << " tiempo_ms=" << std::fixed
         << std::setprecision(3) << result.exec_ms << '\n';
-    out << formatTable(result);
+    if (!result.columns.empty()) out << formatTable(result);  // DDL/INSERT: solo el resumen
     return out.str();
 }
 
