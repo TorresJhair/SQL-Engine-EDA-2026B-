@@ -137,7 +137,7 @@ alternativas, los conjuntos de selección son disjuntos (p. ej. en `cols_tail`,
   nombres, no valida tipos ni ejecuta la consulta.
 - El lexer acepta `!=` y `<>` y los representa con el mismo terminal `NOT_EQUAL`.
 
-## Extensión DML/DDL (producciones 42–54)
+## Extensión DML/DDL (producciones 42–55)
 
 El símbolo inicial pasa a ser `sentencia`. Las producciones 1–41 no cambian (las usa
 `buildAst`). `sentencia` se factoriza por el primer token (`SELECT`, `INSERT`, `CREATE`,
@@ -157,9 +157,12 @@ El símbolo inicial pasa a ser `sentencia`. Las producciones 1–41 no cambian (
 (52) pk_opt       → ε
 (53) val_tail     → COMMA condicion val_tail
 (54) val_tail     → ε
+(55) sentencia    → KEYWORD_DELETE KEYWORD_FROM IDENTIFIER where_opt SEMICOLON
 ```
 
 - El tipo de columna es un `IDENTIFIER` (`INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`) que valida
   el semántico. Así esos nombres no pasan a ser palabras reservadas.
 - Los valores de `INSERT` reutilizan `condicion`. El semántico exige que sean constantes.
-- Palabras reservadas nuevas: `INSERT INTO VALUES CREATE TABLE DATABASE USE PRIMARY KEY`.
+- `DELETE` reutiliza `where_opt`: `FOLLOW(where_opt)` ya contiene `SEMICOLON`, así que no hay
+  conflicto. El semántico valida su `WHERE` con las mismas reglas que el de un `SELECT`.
+- Palabras reservadas nuevas: `INSERT INTO VALUES CREATE TABLE DATABASE USE PRIMARY KEY DELETE`.

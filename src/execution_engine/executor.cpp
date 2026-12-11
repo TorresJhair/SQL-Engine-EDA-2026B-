@@ -86,6 +86,53 @@ bool project(const Tuple& tuple, const std::vector<ProjItem>& projection,
     return true;
 }
 
+// Plan comun de SELECT y DELETE: indice si el WHERE fija la PK con un literal (y no hay
+// OR), si no full scan; despues filtra por el WHERE completo. Deja en `tuples` (y en `rids`,
+// alineados, si no es nulo) solo las filas que cumplen.
+bool matchRows(const Table& table, const std::shared_ptr<AstNode>& where,
+               TableScanner& scanner, const QueryOptions& options, std::vector<Tuple>& tuples,
+               std::vector<RowID>* rids, bool& used_index, std::string& error) {
+    used_index = false;
+    bool scanned = false;
+    if (options.allow_index && scanner.hasIndex() && table.key_ordinal >= 0 &&
+        !containsOr(where)) {
+        int32_t key = 0;
+        if (findKeyPredicate(where, table.key_ordinal, key)) {
+            if (scanner.scanByKey(key, tuples, error, rids)) {
+                used_index = true;
+                scanned = true;
+            } else if (!options.fallback_to_scan) {
+                return false;
+            }
+        }
+    }
+    if (!scanned && !scanner.scanAll(tuples, error, rids)) return false;
+    if (!where) return true;
+
+    const ExpressionEvaluator evaluator;
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < tuples.size(); ++i) {
+        const EvalResult condition = evaluator.evaluate(*where, tuples[i]);
+        if (!condition.ok) {
+            error = condition.error;
+            return false;
+        }
+        if (condition.value.type != DataType::Boolean) {
+            error = "el WHERE no produjo un BOOLEAN";
+            return false;
+        }
+        if (!std::get<bool>(condition.value.value)) continue;
+        if (kept != i) {
+            tuples[kept] = std::move(tuples[i]);
+            if (rids) (*rids)[kept] = (*rids)[i];
+        }
+        ++kept;
+    }
+    tuples.resize(kept);
+    if (rids) rids->resize(kept);
+    return true;
+}
+
 }  // namespace
 
 QueryExecutor::QueryExecutor(QueryOptions options) : options_(std::move(options)) {}
@@ -111,39 +158,11 @@ QueryResult QueryExecutor::execute(const SelectStmt& stmt, const Catalog& catalo
 
         std::vector<Tuple> tuples;
         bool used_index = false;
-        bool scanned = false;
-        if (options_.allow_index && scanner.hasIndex() && table->key_ordinal >= 0 &&
-            !containsOr(stmt.where)) {
-            int32_t key = 0;
-            if (findKeyPredicate(stmt.where, table->key_ordinal, key)) {
-                if (scanner.scanByKey(key, tuples, error)) {
-                    used_index = true;
-                    scanned = true;
-                } else if (!options_.fallback_to_scan) {
-                    return executionError(error);
-                } else if (!scanner.scanAll(tuples, error)) {
-                    return executionError(error);
-                } else {
-                    scanned = true;
-                }
-            }
+        if (!matchRows(*table, stmt.where, scanner, options_, tuples, nullptr, used_index,
+                       error)) {
+            return executionError(error);
         }
-
-        if (!scanned) {
-            if (!scanner.scanAll(tuples, error)) return executionError(error);
-        }
-
-        const ExpressionEvaluator evaluator;
         for (const Tuple& tuple : tuples) {
-            if (stmt.where) {
-                const EvalResult condition = evaluator.evaluate(*stmt.where, tuple);
-                if (!condition.ok) return executionError(condition.error);
-                if (condition.value.type != DataType::Boolean) {
-                    return executionError("el WHERE no produjo un BOOLEAN");
-                }
-                if (!std::get<bool>(condition.value.value)) continue;
-            }
-
             std::vector<Scalar> row;
             if (!project(tuple, stmt.projection, row, error)) return executionError(error);
             result.rows.push_back(std::move(row));
@@ -198,6 +217,51 @@ QueryResult QueryExecutor::executeInsert(const InsertStmt& stmt, const Catalog& 
         if (!scanner.insert(tuple, error)) return executionError(error);
 
         result.row_count = 1;
+        result.ok = true;
+    } catch (const std::exception& e) {
+        result = executionError(std::string("fallo de ejecucion: ") + e.what());
+    }
+    result.exec_ms = std::chrono::duration<double, std::milli>(
+                         std::chrono::steady_clock::now() - start).count();
+    return result;
+}
+
+QueryResult QueryExecutor::executeDelete(const DeleteStmt& stmt, const Catalog& catalog) const {
+    const auto start = std::chrono::steady_clock::now();
+    QueryResult result;
+    try {
+        const Table* table = catalog.find(stmt.table);
+        if (!table) {
+            result.stage = ErrorStage::Semantic;
+            result.error = "la tabla '" + stmt.table + "' no existe en el catalogo";
+            return result;
+        }
+        TableScanner scanner(*table, options_.data_dir, options_.page_size);
+        std::string error;
+        if (!scanner.open(error, true)) return executionError(error);
+
+        // Primero se juntan TODAS las victimas y despues se borra: modificar el heap
+        // mientras se lo recorre podria saltear o repetir filas (problema de Halloween).
+        std::vector<Tuple> tuples;
+        std::vector<RowID> rids;
+        bool used_index = false;
+        if (!matchRows(*table, stmt.where, scanner, options_, tuples, &rids, used_index,
+                       error)) {
+            return executionError(error);
+        }
+        std::vector<std::pair<int32_t, RowID>> victims;
+        victims.reserve(rids.size());
+        for (std::size_t i = 0; i < rids.size(); ++i) {
+            const int32_t key =
+                table->key_ordinal >= 0
+                    ? tuples[i].at(static_cast<std::size_t>(table->key_ordinal)).asInt()
+                    : 0;
+            victims.emplace_back(key, rids[i]);
+        }
+        if (!scanner.remove(victims, error)) return executionError(error);
+
+        result.used_index = used_index;
+        result.row_count = victims.size();
         result.ok = true;
     } catch (const std::exception& e) {
         result = executionError(std::string("fallo de ejecucion: ") + e.what());

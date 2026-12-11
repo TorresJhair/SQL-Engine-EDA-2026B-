@@ -2,6 +2,7 @@
 
 #include "storage/SlottedPage.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 
@@ -45,6 +46,31 @@ Status HeapFile::get(const RowID& rid, Tuple& out) {
     const Status found = page.lookup(rid.slotID, tuple_bytes);
     if (found != Status::Ok) return found;
     return Tuple::deserialize(tuple_bytes.data(), tuple_bytes.size(), out);
+}
+
+Status HeapFile::erase(std::vector<RowID> rids) {
+    if (rids.empty()) return Status::Ok;
+    std::sort(rids.begin(), rids.end());
+
+    // 1. Validar y preparar en memoria. Un RowID repetido cae en la misma pagina y su
+    //    segundo erase da NotFound, asi que tambien aborta sin escribir.
+    std::vector<std::pair<PageID, SlottedPage>> pages;
+    for (std::size_t i = 0; i < rids.size();) {
+        const PageID page_id = rids[i].pageID;
+        if (page_id == 0 || page_id >= pm_.pageCount()) return Status::NotFound;
+        SlottedPage page = SlottedPage::wrap(pm_.read(page_id));
+        for (; i < rids.size() && rids[i].pageID == page_id; ++i) {
+            const Status erased = page.erase(rids[i].slotID);
+            if (erased != Status::Ok) return erased;
+        }
+        pages.emplace_back(page_id, std::move(page));
+    }
+
+    // 2. Escribir: una vez por pagina.
+    for (const auto& entry : pages) pm_.write(entry.first, entry.second.toPage());
+    record_count_ -= rids.size();
+    flush();
+    return Status::Ok;
 }
 
 void HeapFile::flush() {

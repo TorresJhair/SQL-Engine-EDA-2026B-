@@ -41,6 +41,11 @@ public:
     // llama debe tener el lock exclusivo de la tabla. row_count = 1 si se inserto.
     QueryResult executeInsert(const InsertStmt& stmt, const Catalog& catalog) const;
 
+    // DELETE ya analizado: mismo plan que SELECT (indice o full scan + filtro), junta las
+    // victimas y las borra del indice y del heap. El que llama debe tener el lock
+    // exclusivo de la tabla. row_count = filas borradas.
+    QueryResult executeDelete(const DeleteStmt& stmt, const Catalog& catalog) const;
+
 private:
     QueryOptions options_;
 };

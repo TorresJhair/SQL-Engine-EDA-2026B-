@@ -210,6 +210,35 @@ Status BTree::insert(int32_t key, const RowID& rowid) {
     return Status::Ok;
 }
 
+Status BTree::erase(int32_t key, const RowID& rowid) {
+    if (pm_ == nullptr) return Status::PreconditionFailed;
+
+    // Misma bajada que search (lowerBound): la hoja mas a la izquierda que puede tener la
+    // clave. Desde ahi se sigue nextLeaf, porque las copias de una clave pueden cruzar hojas.
+    PageID page_id = findLeaf(key, Bias::Left, nullptr);
+    while (page_id != 0) {
+        const BTreeNode leaf = readNode(page_id);
+        const BTreeNode::SearchHit hit = leaf.searchInNode(key);
+        if (!hit.found) {
+            if (hit.idx < leaf.keyCount()) return Status::NotFound;  // ya hay claves mayores
+            page_id = leaf.nextLeaf();                               // hoja vacia o menor
+            continue;
+        }
+        for (uint16_t i = hit.idx; i < leaf.keyCount() && leaf.keyAt(i) == key; ++i) {
+            if (!(leaf.rowIDAt(i) == rowid)) continue;
+            NodeData data = leaf.data();
+            data.keys.erase(data.keys.begin() + i);
+            data.rowids.erase(data.rowids.begin() + i);
+            return writeNode(BTreeNode::fromData(std::move(data), pm_->pageSize()));
+        }
+        if (leaf.keyAt(static_cast<uint16_t>(leaf.keyCount() - 1)) != key) {
+            return Status::NotFound;  // la clave termina en esta hoja y el RowID no estaba
+        }
+        page_id = leaf.nextLeaf();
+    }
+    return Status::NotFound;
+}
+
 void BTree::logSplit(const BTreeNode& left, const BTreeNode& right,
                      int32_t promoted_key) const {
     // UNICO punto donde se imprime [SPLIT]. Sale por std::cout para que la demo (opcion 5)

@@ -225,9 +225,9 @@ verificador podrían detectar de forma local.
 - **`open()` nunca deja 0 nodos.** Si `root_page_id == 0`, crea una hoja raíz con 0 claves:
   un árbol de 0 páginas no tiene hoja a donde bajar y `height()` devolvería 0.
 - **La altura cuenta niveles, con la hoja raíz en 1.** Un árbol recién creado mide 1.
-- **No hay `BTree::erase`** y no se planea: el borrado entra a medias en el proyecto
-  (`SlottedPage::erase` sí existe y no compacta) y este archivo documenta un índice de solo
-  inserción, que es lo que la rúbrica de Fase 1 evalúa.
+- **El borrado es perezoso** y está en [`btree-delete.md`](btree-delete.md): `BTree::erase`
+  saca la entrada de su hoja sin fusionar nodos. Este archivo documenta la inserción, que es
+  lo que evalúa la rúbrica de Fase 1.
 
 ## 7. ¿Es un B o un B+?
 
@@ -249,7 +249,6 @@ Dos consecuencias numéricas que sí importan para la presentación:
   `altura` páginas del índice (raíz → internos → hoja) y después `HeapFile::get` lee 1 de
   datos: **`altura + 1` páginas**, que es la fórmula que documenta P4 en
   `docs/benchmark-results.md`. En un B clásico el recorrido dependería de dónde esté la clave.
-- **El precio de no tener borrado** es de coherencia, no de corrección: es un índice de solo
-  inserción **consistente** en todo su rango de operaciones, y los invariantes de
-  `checkInvariants` se mantienen en cada paso. Un árbol con `erase` a medias rompería la cadena
-  `nextLeaf`, que es justo lo que hace útil al B+.
+- **Mientras solo hay inserciones**, todas las invariantes de `checkInvariants` se mantienen
+  en cada paso. El borrado perezoso relaja solo la ocupación mínima y no toca la cadena
+  `nextLeaf` ([`btree-delete.md`](btree-delete.md)).

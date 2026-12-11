@@ -14,6 +14,7 @@
 // recorriendo la cadena de hojas con readNode(), que es API de P3.
 
 #include "TestHarness.h"
+#include "TreeInvariants.h"
 #include "bench/DataGen.h"
 #include "index/BTree.h"
 #include "storage/PageManager.h"
@@ -500,4 +501,101 @@ TEST(btree_write, open_rechaza_page_size_demasiado_chico_para_un_nodo) {
     CHECK_EQ(BTree::open(pm, tree), Status::PreconditionFailed);
     CHECK_EQ(tree.rootPageID(), PageID(0)); // out ni siquiera quedo apuntando al archivo
     CHECK_EQ(pm.pageCount(), uint32_t(1));  // no se aprovisiono ninguna raiz
+}
+
+// 15-19. Borrado perezoso (BTree::erase): saca el par de su hoja sin fusionar nodos.
+TEST(btree_write, erase_saca_el_par_y_devuelve_not_found_si_no_esta) {
+    TempIndex temp;
+    PageManager pm;
+    CHECK_EQ(PageManager::open(temp.path.string(), 256, pm), Status::Ok);
+    BTree tree;
+    CHECK_EQ(BTree::open(pm, tree), Status::Ok);
+    for (int32_t k = 1; k <= 10; ++k) CHECK_EQ(tree.insert(k, rid(1, k)), Status::Ok);
+
+    CHECK_EQ(tree.erase(5, rid(1, 5)), Status::Ok);
+    CHECK(tree.search(5).empty());
+    CHECK_EQ(tree.size(), static_cast<size_t>(9));
+    CHECK_EQ(tree.erase(5, rid(1, 5)), Status::NotFound);   // ya no esta
+    CHECK_EQ(tree.erase(6, rid(9, 9)), Status::NotFound);   // clave si, RowID no
+    CHECK_EQ(tree.erase(99, rid(1, 1)), Status::NotFound);  // clave inexistente
+    CHECK_EQ(tree.size(), static_cast<size_t>(9));
+    CHECK_EQ(tree.insert(5, rid(2, 0)), Status::Ok);         // reinsertar tras borrar
+    CHECK_EQ(tree.search(5).size(), static_cast<size_t>(1));
+    CHECK(tree.search(5).front() == rid(2, 0));
+}
+
+TEST(btree_write, erase_borra_solo_el_rowid_pedido_entre_duplicados) {
+    TempIndex temp;
+    PageManager pm;
+    CHECK_EQ(PageManager::open(temp.path.string(), 256, pm), Status::Ok);
+    BTree tree;
+    CHECK_EQ(BTree::open(pm, tree), Status::Ok);
+    for (SlotID s = 0; s < 40; ++s) CHECK_EQ(tree.insert(7, rid(3, s)), Status::Ok);  // cruza hojas
+
+    CHECK_EQ(tree.erase(7, rid(3, 39)), Status::Ok);  // el ultimo, en la ultima hoja
+    CHECK_EQ(tree.erase(7, rid(3, 0)), Status::Ok);   // el primero
+    const std::vector<RowID> left = tree.search(7);
+    CHECK_EQ(left.size(), static_cast<size_t>(38));
+    CHECK(std::find(left.begin(), left.end(), rid(3, 0)) == left.end());
+    CHECK(std::find(left.begin(), left.end(), rid(3, 39)) == left.end());
+    CHECK(checkInvariants(tree, true).ok);
+}
+
+TEST(btree_write, erase_de_todo_deja_un_arbol_vacio_pero_valido) {
+    TempIndex temp;
+    PageManager pm;
+    CHECK_EQ(PageManager::open(temp.path.string(), 256, pm), Status::Ok);
+    BTree tree;
+    CHECK_EQ(BTree::open(pm, tree), Status::Ok);
+    for (int32_t k = 0; k < 300; ++k) CHECK_EQ(tree.insert(k, rid(1, k)), Status::Ok);
+    const size_t height = tree.height();
+    for (int32_t k = 0; k < 300; ++k) CHECK_EQ(tree.erase(k, rid(1, k)), Status::Ok);
+
+    CHECK_EQ(tree.size(), static_cast<size_t>(0));
+    CHECK_EQ(tree.height(), height);  // perezoso: la altura no baja
+    for (int32_t k = 0; k < 300; ++k) CHECK(tree.search(k).empty());
+    CHECK(checkInvariants(tree, true).ok);
+    CHECK_EQ(tree.insert(150, rid(4, 4)), Status::Ok);  // sigue aceptando inserciones
+    CHECK_EQ(tree.search(150).size(), static_cast<size_t>(1));
+}
+
+TEST(btree_write, erase_estres_borra_la_mitad_de_5000_aleatorias) {
+    TempIndex temp;
+    PageManager pm;
+    CHECK_EQ(PageManager::open(temp.path.string(), 256, pm), Status::Ok);
+    BTree tree;
+    CHECK_EQ(BTree::open(pm, tree), Status::Ok);
+    const std::vector<std::pair<int32_t, RowID>> input = DataGen::randomKeys(5000, 20261211);
+    for (const auto& e : input) CHECK_EQ(tree.insert(e.first, e.second), Status::Ok);
+
+    for (size_t i = 0; i < input.size(); i += 2) {
+        CHECK_EQ(tree.erase(input[i].first, input[i].second), Status::Ok);
+    }
+    CHECK_EQ(tree.size(), input.size() / 2);
+    CHECK(checkInvariants(tree, true).ok);
+    bool all_found = true;
+    for (size_t i = 1; i < input.size(); i += 2) {
+        const std::vector<RowID> hits = tree.search(input[i].first);
+        all_found = all_found &&
+                    std::find(hits.begin(), hits.end(), input[i].second) != hits.end();
+    }
+    CHECK(all_found);  // lo que quedo se sigue encontrando por search
+}
+
+TEST(btree_write, erase_persiste_al_reabrir) {
+    TempIndex temp;
+    {
+        PageManager pm;
+        CHECK_EQ(PageManager::open(temp.path.string(), 256, pm), Status::Ok);
+        BTree tree;
+        CHECK_EQ(BTree::open(pm, tree), Status::Ok);
+        for (int32_t k = 0; k < 100; ++k) CHECK_EQ(tree.insert(k, rid(1, k)), Status::Ok);
+        CHECK_EQ(tree.erase(42, rid(1, 42)), Status::Ok);
+    }
+    PageManager pm;
+    CHECK_EQ(PageManager::open(temp.path.string(), 256, pm), Status::Ok);
+    BTree tree;
+    CHECK_EQ(BTree::open(pm, tree), Status::Ok);
+    CHECK(tree.search(42).empty());
+    CHECK_EQ(tree.size(), static_cast<size_t>(99));
 }

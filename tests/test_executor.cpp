@@ -304,6 +304,56 @@ int main() {
               reopened.ok && reopened.row_count == 1 && textIs(at(reopened, 0, 0), "Nueva"));
     }
 
+    // --- DELETE ---
+    {
+        auto statement = [&](const std::string& sql) {
+            return sql::compileStatement(sql, catalog);
+        };
+        auto del = [&](const std::string& sql) {
+            const sql::StatementCompileResult compiled = statement(sql);
+            if (!compiled.ok) return sql::QueryResult{};
+            return executor.executeDelete(compiled.stmt.del, catalog);
+        };
+        auto count = [&](const std::string& sql) { return run_default(sql).row_count; };
+
+        const sql::QueryResult by_key = del("DELETE FROM estudiantes WHERE id = 7;");
+        CHECK("DELETE por PK usa el indice y borra 1", by_key.ok && by_key.used_index &&
+              by_key.row_count == 1);
+        CHECK("la fila borrada no esta por indice",
+              count("SELECT * FROM estudiantes WHERE id = 7;") == 0);
+        CHECK("la fila borrada no esta en el scan",
+              count("SELECT * FROM estudiantes WHERE nombre = 'Est7';") == 0);
+        CHECK("DELETE de una PK ya borrada borra 0",
+              del("DELETE FROM estudiantes WHERE id = 7;").row_count == 0);
+
+        const std::size_t before = count("SELECT id FROM estudiantes;");
+        const std::size_t matching = count("SELECT id FROM estudiantes WHERE edad < 25;");
+        const sql::QueryResult by_scan = del("DELETE FROM estudiantes WHERE edad < 25;");
+        CHECK("DELETE por columna sin indice hace full scan", by_scan.ok &&
+              !by_scan.used_index && by_scan.row_count == matching && matching > 0);
+        CHECK("quedan las filas que no cumplian",
+              count("SELECT id FROM estudiantes;") == before - matching &&
+              count("SELECT id FROM estudiantes WHERE edad < 25;") == 0);
+        CHECK("el indice tampoco tiene las borradas (id 1, edad 18)",
+              count("SELECT id FROM estudiantes WHERE id = 1;") == 0);
+
+        const sql::StatementCompileResult reinsert =
+            statement("INSERT INTO estudiantes VALUES (7, 'Vuelve', 40, 12, TRUE);");
+        CHECK("se puede reinsertar una PK borrada",
+              reinsert.ok && executor.executeInsert(reinsert.stmt.insert, catalog).ok &&
+              count("SELECT * FROM estudiantes WHERE id = 7;") == 1);
+
+        const sql::QueryResult all = del("DELETE FROM cursos;");
+        CHECK("DELETE sin WHERE vacia la tabla",
+              all.ok && all.row_count == 20 && count("SELECT * FROM cursos;") == 0);
+        CHECK("DELETE sobre tabla vacia borra 0", del("DELETE FROM cursos;").row_count == 0);
+
+        // Persistencia: un QueryExecutor nuevo reabre los archivos.
+        CHECK("el borrado persiste al reabrir",
+              run("SELECT * FROM cursos;", options).row_count == 0 &&
+              run("SELECT * FROM estudiantes WHERE edad < 25;", options).row_count == 0);
+    }
+
     std::cout << "Resumen: " << passed << " OK, " << failed << " FAIL\n";
     return failed == 0 ? 0 : 1;
 }

@@ -27,6 +27,12 @@ public:
     // no entra, hay que propagarlo en vez de perderlo. Quien los llama DEBE mirarlo.
     Status insert(int32_t key, const RowID&);                         // [P3] BTreeWrite.cpp
 
+    // Borrado PEREZOSO del par (key, rowid), como hacen PostgreSQL o SQL Server: saca la
+    // entrada de su hoja y NO fusiona ni redistribuye. Una hoja puede quedar con menos de
+    // t-1 claves (o vacia); los separadores siguen acotando bien, asi search sigue siendo
+    // exacto. Ver docs/btree-delete.md. NotFound si el par no esta.
+    Status erase(int32_t key, const RowID& rowid);
+
     // Precondiciones, como Status y NO como assert (mismo motivo que §7: sin fork no se
     // puede comprobar un assert, y con -DNDEBUG -- el build donde se mide -- no existe).
     // Devuelve PreconditionFailed y NO modifica el arbol si: la entrada no es no decreciente,

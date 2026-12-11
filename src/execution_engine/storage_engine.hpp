@@ -31,12 +31,19 @@ public:
     bool hasIndex() const { return index_ != nullptr; }
     const Table& table() const { return table_; }
 
-    bool scanAll(std::vector<Tuple>& out, std::string& error);
-    bool scanByKey(int32_t key, std::vector<Tuple>& out, std::string& error);
+    // `rids`, si no es nulo, recibe el RowID de cada tupla, en el mismo orden (lo usa DELETE).
+    bool scanAll(std::vector<Tuple>& out, std::string& error,
+                 std::vector<RowID>* rids = nullptr);
+    bool scanByKey(int32_t key, std::vector<Tuple>& out, std::string& error,
+                   std::vector<RowID>* rids = nullptr);
 
     // Inserta en el heap y, si la tabla tiene PK, en el B+ tree. Rechaza una PK
     // duplicada sin escribir nada. Requiere open(error, true) y el lock exclusivo de la tabla.
     bool insert(const Tuple& tuple, std::string& error);
+
+    // Borra filas ya localizadas: (clave PK, RowID); la clave se ignora si no hay PK.
+    // Primero el indice y despues el heap. Requiere open(error, true) y el lock exclusivo.
+    bool remove(const std::vector<std::pair<int32_t, RowID>>& victims, std::string& error);
 
 private:
     std::string resolve(const std::string& relative) const;

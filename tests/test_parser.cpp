@@ -28,7 +28,7 @@ int main() {
     {
         sql::Grammar g;
         CHECK("gramatica sin conflictos LL(1)", g.conflicts().empty());
-        CHECK("gramatica tiene 54 producciones", g.productions().size() == 54);
+        CHECK("gramatica tiene 55 producciones", g.productions().size() == 55);
         CHECK("simbolo inicial es sentencia",
               sql::Grammar::startSymbol() == sql::NonTerminal::Sentencia);
         CHECK("tabla tiene entrada M[consulta, SELECT]",
@@ -61,6 +61,9 @@ int main() {
         "CREATE TABLE t (a BOOLEAN);",
         "CREATE DATABASE escuela;",
         "USE escuela;",
+        "DELETE FROM t;",
+        "DELETE FROM t WHERE id = 3;",
+        "delete from t where (a > 1 AND b <> 'x') OR c;",
     };
     for (const auto& source : valid) {
         const auto result = parse(source);
@@ -92,6 +95,10 @@ int main() {
         "CREATE t (id INT);",                  // falta TABLE / DATABASE
         "CREATE DATABASE;",                    // falta el nombre
         "USE;",                                // falta el nombre
+        "DELETE t WHERE id = 1;",              // falta FROM
+        "DELETE FROM t WHERE id = 1",          // falta ;
+        "DELETE FROM WHERE id = 1;",           // falta la tabla
+        "DELETE FROM t WHERE;",                // WHERE vacio
     };
     for (const auto& source : invalid) {
         const auto result = parse(source);

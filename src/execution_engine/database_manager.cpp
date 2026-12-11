@@ -18,10 +18,10 @@ std::string lower(std::string text) {
 
 }  // namespace
 
-std::shared_mutex& Database::tableMutex(const std::string& table) {
+TableLock& Database::tableLock(const std::string& table) {
     std::lock_guard<std::mutex> lock(table_mutexes_guard_);
-    std::unique_ptr<std::shared_mutex>& slot = table_mutexes_[lower(table)];
-    if (!slot) slot = std::make_unique<std::shared_mutex>();
+    std::unique_ptr<TableLock>& slot = table_mutexes_[lower(table)];
+    if (!slot) slot = std::make_unique<TableLock>();
     return *slot;
 }
 

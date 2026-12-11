@@ -1,3 +1,4 @@
+#include "TreeInvariants.h"
 #include "execution_engine/seeder.hpp"
 #include "index/BTree.h"
 #include "storage/HeapFile.h"
@@ -109,9 +110,37 @@ int main() {
         CHECK("DatabaseManager abre la base raiz", root != nullptr && root->catalog.size() == 3);
         CHECK("DatabaseManager rechaza una base inexistente",
               databases.open("noexiste", open_error) == nullptr && !open_error.empty());
-        CHECK("el mutex de tabla es uno por tabla, sin distinguir mayusculas",
-              root && &root->tableMutex("Cursos") == &root->tableMutex("cursos") &&
-              &root->tableMutex("cursos") != &root->tableMutex("estudiantes"));
+        CHECK("el lock de tabla es uno por tabla, sin distinguir mayusculas",
+              root && &root->tableLock("Cursos") == &root->tableLock("cursos") &&
+              &root->tableLock("cursos") != &root->tableLock("estudiantes"));
+    }
+    {
+        // Lock justo: con un lector adentro y un escritor esperando, un lector nuevo NO
+        // se adelanta al escritor.
+        sql::TableLock lock;
+        std::atomic<int> order{0};
+        std::atomic<int> writer_at{0};
+        std::atomic<int> late_reader_at{0};
+        std::atomic<bool> writer_waiting{false};
+        auto first = std::make_unique<sql::TableLock::ReadGuard>(lock);
+        std::thread writer([&]() {
+            writer_waiting.store(true);
+            sql::TableLock::WriteGuard w(lock);
+            writer_at.store(++order);
+        });
+        while (!writer_waiting.load()) std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));  // el escritor ya espera
+        std::thread late_reader([&]() {
+            sql::TableLock::ReadGuard r(lock);
+            late_reader_at.store(++order);
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        const bool nobody_entered = order.load() == 0;
+        first.reset();  // sale el primer lector
+        writer.join();
+        late_reader.join();
+        CHECK("lock justo: el lector nuevo espera detras del escritor",
+              nobody_entered && writer_at.load() == 1 && late_reader_at.load() == 2);
     }
     auto handler = [&databases, options](const std::string& sql, std::string& session_db) {
         return sql::executeStatement(sql, databases, options, session_db);
@@ -356,6 +385,89 @@ int main() {
             sql::executeStatement("SELECT id FROM cursos WHERE id = 1799;", shared, options, db);
         CHECK("la ultima fila insertada se lee por indice",
               last.status == sql::WireStatus::Ok && rowsPrefix(last.payload) == "filas=1");
+    }
+
+    // --- Concurrencia mixta: INSERT + DELETE (por PK y por scan) + SELECT a la vez ---
+    {
+        TempDir mixed;
+        sql::SeedOptions base_seed = seed;
+        base_seed.data_dir = mixed.path.string();
+        base_seed.rows = 1000;
+        CHECK("base para concurrencia mixta", sql::seedDatabase(base_seed).ok);
+        sql::DatabaseManager shared(mixed.path.string(), catalog);
+
+        std::atomic<int> failures{0};
+        std::atomic<bool> running{true};
+        auto ok = [&](const std::string& sql) {
+            std::string db;
+            const sql::Response r = sql::executeStatement(sql, shared, options, db);
+            if (r.status != sql::WireStatus::Ok) failures.fetch_add(1);
+        };
+        std::vector<std::thread> workers;
+        for (int w = 0; w < 2; ++w) {  // 2 escritores: 150 claves nuevas cada uno
+            workers.emplace_back([&, w]() {
+                for (int i = 0; i < 150; ++i) {
+                    ok("INSERT INTO cursos VALUES (" + std::to_string(5000 + w * 150 + i) +
+                       ", 'N', 4);");
+                }
+            });
+        }
+        for (int w = 0; w < 2; ++w) {  // 2 borradores por PK: ids 1-250 y 251-500
+            workers.emplace_back([&, w]() {
+                for (int id = 1 + w * 250; id <= (w + 1) * 250; ++id) {
+                    ok("DELETE FROM cursos WHERE id = " + std::to_string(id) + ";");
+                }
+            });
+        }
+        workers.emplace_back([&]() {  // borrado por full scan, cruzado con los de PK
+            for (int i = 0; i < 3; ++i) ok("DELETE FROM cursos WHERE creditos = 3;");
+        });
+        std::vector<std::thread> readers;
+        for (int r = 0; r < 2; ++r) {
+            readers.emplace_back([&, r]() {
+                int k = 0;
+                while (running.load()) {
+                    ok(r == 0 ? "SELECT * FROM cursos WHERE id = " + std::to_string(++k % 1000 + 1) + ";"
+                              : std::string("SELECT id FROM cursos WHERE creditos > 1;"));
+                }
+            });
+        }
+        for (std::thread& t : workers) t.join();
+        running.store(false);
+        for (std::thread& t : readers) t.join();
+        CHECK("INSERT, DELETE y SELECT concurrentes sin errores", failures.load() == 0);
+
+        // Esperado: 1000 sembradas - ids 1..500 - las de 501..1000 con creditos 3 + 300 nuevas.
+        // El seeder pone creditos = 1 + (id-1) % 6, asi que creditos 3 <=> (id-1) % 6 == 2.
+        std::size_t expected = 300;
+        for (int id = 501; id <= 1000; ++id) {
+            if ((id - 1) % 6 != 2) ++expected;
+        }
+        PageManager heap_pages;
+        PageManager index_pages;
+        BTree tree;
+        const fs::path base = mixed.path;
+        const bool opened =
+            PageManager::open((base / "data/cursos.db").string(), 256, heap_pages) == Status::Ok &&
+            PageManager::open((base / "index/cursos.db").string(), 256, index_pages) == Status::Ok &&
+            BTree::open(index_pages, tree) == Status::Ok;
+        std::string db;
+        const sql::Response all = sql::executeStatement("SELECT id FROM cursos;", shared, options, db);
+        CHECK("heap, indice y SELECT coinciden con el conteo esperado",
+              opened && HeapFile(heap_pages).recordCount() == expected &&
+              tree.size() == expected &&
+              rowsPrefix(all.payload) == "filas=" + std::to_string(expected));
+        CHECK("el indice sigue cumpliendo sus invariantes (borrado perezoso)",
+              opened && checkInvariants(tree, true).ok);
+        bool consistent = true;  // cada clave del indice resuelve a su fila del heap
+        for (int id : {501, 503, 999, 1000, 5000, 5299}) {
+            const sql::Response r = sql::executeStatement(
+                "SELECT id FROM cursos WHERE id = " + std::to_string(id) + ";", shared, options, db);
+            const bool should_exist = id >= 5000 || (id - 1) % 6 != 2;
+            consistent = consistent && r.status == sql::WireStatus::Ok &&
+                         rowsPrefix(r.payload) == (should_exist ? "filas=1" : "filas=0");
+        }
+        CHECK("busquedas por indice consistentes tras la carga mixta", consistent);
     }
 
     // --- CREATE DATABASE / USE / CREATE TABLE, y persistencia tras reiniciar ---

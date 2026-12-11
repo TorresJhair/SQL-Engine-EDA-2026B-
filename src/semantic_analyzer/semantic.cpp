@@ -318,6 +318,20 @@ StatementResult analyzeStatement(Statement stmt, const Catalog& catalog) {
         case Statement::Kind::CreateTable:
             analyzeCreateTable(stmt.create_table, catalog, result.diagnostics);
             break;
+        case Statement::Kind::Delete: {
+            // Mismas reglas que el WHERE de un SELECT: se analiza como `SELECT * FROM t WHERE`.
+            SelectStmt as_select;
+            as_select.select_all = true;
+            as_select.table = stmt.del.table;
+            as_select.table_line = stmt.del.table_line;
+            as_select.table_column = stmt.del.table_column;
+            as_select.where = stmt.del.where;
+            SemResult sem = analyze(std::move(as_select), catalog);
+            stmt.del.table = sem.stmt.table;  // nombre canonico
+            stmt.del.where = std::move(sem.stmt.where);
+            result.diagnostics = std::move(sem.diagnostics);
+            break;
+        }
         case Statement::Kind::CreateDatabase:
         case Statement::Kind::Use:
             break;

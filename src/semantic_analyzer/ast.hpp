@@ -58,6 +58,14 @@ struct InsertStmt {
     std::vector<std::shared_ptr<AstNode>> values;
 };
 
+// DELETE FROM tabla [WHERE condicion]; where nulo = borrar todas las filas.
+struct DeleteStmt {
+    std::string table;
+    int table_line = 1;
+    int table_column = 1;
+    std::shared_ptr<AstNode> where;
+};
+
 // Columna declarada en CREATE TABLE. `type_name` es el texto tal como se escribio; el
 // semantico lo resuelve en `type`.
 struct ColumnDef {
@@ -79,11 +87,12 @@ struct CreateTableStmt {
 // Raiz del AST de cualquier sentencia. Solo el campo que corresponde a `kind` es valido;
 // `name` es la base de datos de CREATE DATABASE y de USE.
 struct Statement {
-    enum class Kind { Select, Insert, CreateTable, CreateDatabase, Use };
+    enum class Kind { Select, Insert, CreateTable, CreateDatabase, Use, Delete };
 
     Kind kind = Kind::Select;
     SelectStmt select;
     InsertStmt insert;
+    DeleteStmt del;  // `delete` es palabra reservada de C++
     CreateTableStmt create_table;
     std::string name;
     int name_line = 1;

@@ -13,6 +13,7 @@ Documentación técnica en [`docs/`](docs/):
 | [`page-manager.md`](docs/page-manager.md) | archivo paginado, metadatos y `HeapFile` |
 | [`btree-node.md`](docs/btree-node.md) | formato en bytes del nodo del Árbol B+ y cálculo de `t` |
 | [`btree-insert.md`](docs/btree-insert.md) | inserción, splits, duplicados y carga masiva del Árbol B+ |
+| [`btree-delete.md`](docs/btree-delete.md) | borrado perezoso del Árbol B+ y qué invariante relaja |
 | [`gramatica-ll1.md`](docs/gramatica-ll1.md) | gramática LL(1), conjuntos FIRST/FOLLOW y tabla `M[A, a]` |
 | [`sdt-ast.md`](docs/sdt-ast.md) | traducción dirigida por la sintaxis, AST y reglas semánticas |
 | [`protocolo.md`](docs/protocolo.md) | protocolo TCP entre `db_client` y `db_server` |
@@ -271,7 +272,7 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;" | ./build/lexer
 # Modo silencioso (solo veredicto ACEPTADA / RECHAZADA con diagnóstico)
 ./build/parser --quiet src/parser_ll1/examples/01_valida_simple.sql
 
-# Volcar las 54 producciones BNF, conjuntos FIRST/FOLLOW y tabla de parseo M[A, a]
+# Volcar las 55 producciones BNF, conjuntos FIRST/FOLLOW y tabla de parseo M[A, a]
 ./build/parser --grammar
 
 # 3. Analizador semantico (Practica 6): valida contra el catalogo e imprime el AST decorado
@@ -390,6 +391,9 @@ USE escuela;                        -- cambia la base de esta conexion
 CREATE TABLE alumnos (id INT PRIMARY KEY, nombre VARCHAR, nota FLOAT);
 INSERT INTO alumnos VALUES (1, 'Ana', 17.5);
 SELECT * FROM alumnos WHERE id = 1; -- usa el indice B+
+DELETE FROM alumnos WHERE id = 1;   -- filas=1 (por indice)
+DELETE FROM alumnos WHERE nota < 11; -- full scan
+DELETE FROM alumnos;                -- vacia la tabla
 ```
 
 - Cada base es un directorio con `catalog.csv`, `data/` e `index/`. El `--data-dir` es la
@@ -398,11 +402,18 @@ SELECT * FROM alumnos WHERE id = 1; -- usa el indice B+
   `BTree::open` arma solo la hoja raíz vacía. Después guarda `catalog.csv`.
 - `INSERT` valida la cantidad y los tipos (con promoción `INT`→`FLOAT`), rechaza una PK
   duplicada y escribe en el heap y en el B+ tree.
+- `DELETE` usa el mismo plan que `SELECT` (índice si el `WHERE` fija la PK, si no full
+  scan), junta todas las filas y recién después borra: primero del índice y después del
+  heap, una escritura por página. En el B+ tree el borrado es perezoso
+  ([`btree-delete.md`](docs/btree-delete.md)).
 - Todo queda en disco: si se reinicia `db_server`, las bases, las tablas y las filas siguen.
 - Una conexión nueva arranca en la base raíz. No hay sentencia para volver a ella: hay que
   reconectar.
-- Limitaciones: no hay `UPDATE`/`DELETE`/`DROP` ni `NULL`, y no hay WAL. Si el proceso se
-  cae entre la escritura del heap y la del índice, la fila queda en el heap sin indexar.
+- Limitaciones: no hay `UPDATE`/`DROP` ni `NULL`, y no hay WAL. Si el proceso se cae entre
+  la escritura del heap y la del índice, la fila queda en el heap sin indexar. El espacio que
+  libera un `DELETE` solo se reutiliza en la última página del heap y el archivo no se achica
+  (haría falta un free space map / `VACUUM`). Las hojas del B+ que quedan poco llenas no se
+  fusionan (haría falta un `REINDEX`).
 
 ### Carga y concurrencia
 

@@ -58,14 +58,12 @@ Response runStatement(const std::string& sql, DatabaseManager& databases,
 
     switch (compiled.stmt.kind) {
         case Statement::Kind::Select: {
-            std::shared_lock<std::shared_mutex> table_lock(
-                db->tableMutex(compiled.stmt.select.table));
+            TableLock::ReadGuard table_lock(db->tableLock(compiled.stmt.select.table));
             return resultResponse(
                 QueryExecutor(options).execute(compiled.stmt.select, db->catalog));
         }
         case Statement::Kind::Insert: {
-            std::unique_lock<std::shared_mutex> table_lock(
-                db->tableMutex(compiled.stmt.insert.table));
+            TableLock::WriteGuard table_lock(db->tableLock(compiled.stmt.insert.table));
             return resultResponse(
                 QueryExecutor(options).executeInsert(compiled.stmt.insert, db->catalog));
         }
@@ -86,6 +84,11 @@ Response runStatement(const std::string& sql, DatabaseManager& databases,
                 return {WireStatus::Execution, formatErrorPayload(0, 0, error)};
             }
             return okSummary();
+        case Statement::Kind::Delete: {
+            TableLock::WriteGuard table_lock(db->tableLock(compiled.stmt.del.table));
+            return resultResponse(
+                QueryExecutor(options).executeDelete(compiled.stmt.del, db->catalog));
+        }
         case Statement::Kind::Use:
             if (databases.open(compiled.stmt.name, error) == nullptr) {
                 return {WireStatus::Execution, formatErrorPayload(0, 0, error)};
