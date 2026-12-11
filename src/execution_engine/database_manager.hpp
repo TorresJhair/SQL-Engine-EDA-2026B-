@@ -1,7 +1,9 @@
 #pragma once
 
+#include "semantic_analyzer/ast.hpp"
 #include "semantic_analyzer/catalog.hpp"
 
+#include <cstddef>
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
@@ -29,6 +31,12 @@ struct Database {
     // primera vez y nunca se borra, asi la referencia queda valida.
     std::shared_mutex& tableMutex(const std::string& table);
 
+    // CREATE TABLE ya analizado. El que llama DEBE tener unique(catalog_mutex). Crea el
+    // heap y, si hay PK, el indice (BTree::open arma la hoja raiz vacia), guarda
+    // catalog.csv y recien entonces publica la tabla en `catalog`. Si algo falla, el
+    // catalogo en memoria queda como estaba.
+    bool createTable(const CreateTableStmt& stmt, std::size_t page_size, std::string& error);
+
 private:
     std::mutex table_mutexes_guard_;
     std::unordered_map<std::string, std::unique_ptr<std::shared_mutex>> table_mutexes_;
@@ -43,6 +51,10 @@ public:
     // Devuelve la base abierta, cargandola de su catalog.csv la primera vez. nullptr y
     // `error` si no existe. El puntero vive lo mismo que el DatabaseManager.
     Database* open(const std::string& name, std::string& error);
+
+    // CREATE DATABASE: crea <root>/<nombre>/{data,index} y un catalog.csv vacio. El nombre
+    // llega del lexer como IDENTIFIER (letras, digitos y _), asi que no escapa de root.
+    bool create(const std::string& name, std::string& error);
 
     const std::string& root() const { return root_; }
 

@@ -379,6 +379,30 @@ SELECT titulo FROM cursos WHERE id = 3;
 tests). Los errores léxicos, sintácticos, semánticos y de ejecución no cierran la
 conexión; una desconexión abrupta solo termina el worker de ese cliente.
 
+### Sentencias DDL/DML y persistencia
+
+El servidor acepta, además de `SELECT`:
+
+```sql
+CREATE DATABASE escuela;            -- crea <data-dir>/escuela/{catalog.csv,data,index}
+USE escuela;                        -- cambia la base de esta conexion
+CREATE TABLE alumnos (id INT PRIMARY KEY, nombre VARCHAR, nota FLOAT);
+INSERT INTO alumnos VALUES (1, 'Ana', 17.5);
+SELECT * FROM alumnos WHERE id = 1; -- usa el indice B+
+```
+
+- Cada base es un directorio con `catalog.csv`, `data/` e `index/`. El `--data-dir` es la
+  base raíz, que es donde `db_seed` siembra las tablas de ejemplo.
+- `CREATE TABLE` crea el heap y, si hay `PRIMARY KEY` (tiene que ser `INT`), el índice:
+  `BTree::open` arma solo la hoja raíz vacía. Después guarda `catalog.csv`.
+- `INSERT` valida la cantidad y los tipos (con promoción `INT`→`FLOAT`), rechaza una PK
+  duplicada y escribe en el heap y en el B+ tree.
+- Todo queda en disco: si se reinicia `db_server`, las bases, las tablas y las filas siguen.
+- Una conexión nueva arranca en la base raíz. No hay sentencia para volver a ella: hay que
+  reconectar.
+- Limitaciones: no hay `UPDATE`/`DELETE`/`DROP` ni `NULL`, y no hay WAL. Si el proceso se
+  cae entre la escritura del heap y la del índice, la fila queda en el heap sin indexar.
+
 ### Carga y concurrencia
 
 `scripts/stress_clients.sh` puebla un directorio temporal con 1,000 filas por tabla,

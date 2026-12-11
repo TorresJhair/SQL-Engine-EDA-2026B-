@@ -38,6 +38,13 @@ Response resultResponse(const QueryResult& result) {
     return {WireStatus::Ok, formatOkPayload(result)};
 }
 
+// DDL y USE no devuelven filas: el payload es el mismo resumen con filas=0.
+Response okSummary() {
+    QueryResult done;
+    done.ok = true;
+    return {WireStatus::Ok, formatOkPayload(done)};
+}
+
 Response runStatement(const std::string& sql, DatabaseManager& databases,
                       QueryOptions options, std::string& session_db) {
     std::string error;
@@ -62,10 +69,31 @@ Response runStatement(const std::string& sql, DatabaseManager& databases,
             return resultResponse(
                 QueryExecutor(options).executeInsert(compiled.stmt.insert, db->catalog));
         }
-        default:
-            return {WireStatus::Execution,
-                    formatErrorPayload(0, 0, "sentencia aun no soportada por el servidor")};
+        case Statement::Kind::CreateTable: {
+            // DDL: se suelta el lock compartido, se toma el exclusivo y se vuelve a
+            // analizar, porque otro hilo pudo crear la misma tabla en el medio.
+            catalog_lock.unlock();
+            std::unique_lock<std::shared_mutex> ddl_lock(db->catalog_mutex);
+            const StatementCompileResult again = compileStatement(sql, db->catalog);
+            if (!again.ok) return compileError(again.diagnostics);
+            if (!db->createTable(again.stmt.create_table, options.page_size, error)) {
+                return {WireStatus::Execution, formatErrorPayload(0, 0, error)};
+            }
+            return okSummary();
+        }
+        case Statement::Kind::CreateDatabase:
+            if (!databases.create(compiled.stmt.name, error)) {
+                return {WireStatus::Execution, formatErrorPayload(0, 0, error)};
+            }
+            return okSummary();
+        case Statement::Kind::Use:
+            if (databases.open(compiled.stmt.name, error) == nullptr) {
+                return {WireStatus::Execution, formatErrorPayload(0, 0, error)};
+            }
+            session_db = compiled.stmt.name;
+            return okSummary();
     }
+    return {WireStatus::Internal, formatErrorPayload(0, 0, "sentencia desconocida")};
 }
 
 }  // namespace

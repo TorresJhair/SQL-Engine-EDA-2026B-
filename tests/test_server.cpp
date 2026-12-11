@@ -358,6 +358,56 @@ int main() {
               last.status == sql::WireStatus::Ok && rowsPrefix(last.payload) == "filas=1");
     }
 
+    // --- CREATE DATABASE / USE / CREATE TABLE, y persistencia tras reiniciar ---
+    {
+        TempDir root;
+        auto exec = [&](sql::DatabaseManager& m, const std::string& sql, std::string& db) {
+            return sql::executeStatement(sql, m, options, db);
+        };
+        {
+            sql::DatabaseManager manager(root.path.string(), sql::Catalog{});
+            std::string db;
+            CHECK("CREATE DATABASE", exec(manager, "CREATE DATABASE escuela;", db).status ==
+                                         sql::WireStatus::Ok);
+            CHECK("CREATE DATABASE repetida falla",
+                  exec(manager, "CREATE DATABASE escuela;", db).status == sql::WireStatus::Execution);
+            CHECK("USE de base inexistente falla y no cambia la sesion",
+                  exec(manager, "USE nada;", db).status == sql::WireStatus::Execution && db.empty());
+            CHECK("USE cambia la base de la sesion",
+                  exec(manager, "USE escuela;", db).status == sql::WireStatus::Ok && db == "escuela");
+            CHECK("CREATE TABLE con PK",
+                  exec(manager, "CREATE TABLE alumnos (id INT PRIMARY KEY, nombre VARCHAR, nota FLOAT);",
+                       db).status == sql::WireStatus::Ok);
+            CHECK("el indice nace con la hoja raiz vacia",
+                  fs::exists(root.path / "escuela/index/alumnos.db") &&
+                  fs::exists(root.path / "escuela/data/alumnos.db"));
+            CHECK("CREATE TABLE repetida es error semantico",
+                  exec(manager, "CREATE TABLE alumnos (id INT);", db).status ==
+                      sql::WireStatus::Semantic);
+            CHECK("CREATE TABLE sin PK",
+                  exec(manager, "CREATE TABLE notas (alumno INT, valor FLOAT);", db).status ==
+                      sql::WireStatus::Ok);
+            CHECK("INSERT en tabla nueva", exec(manager, "INSERT INTO alumnos VALUES (1, 'Ana', 17.5);",
+                                                db).status == sql::WireStatus::Ok);
+            CHECK("INSERT en tabla sin PK", exec(manager, "INSERT INTO notas VALUES (1, 18);",
+                                                 db).status == sql::WireStatus::Ok);
+            std::string root_db;
+            CHECK("la base raiz no ve las tablas de escuela",
+                  exec(manager, "SELECT * FROM alumnos;", root_db).status == sql::WireStatus::Semantic);
+        }
+        // Un DatabaseManager nuevo equivale a reiniciar el servidor.
+        sql::DatabaseManager restarted(root.path.string(), sql::Catalog{});
+        std::string db;
+        exec(restarted, "USE escuela;", db);
+        const sql::Response row = exec(restarted, "SELECT nombre FROM alumnos WHERE id = 1;", db);
+        CHECK("tras reiniciar, la tabla y la fila siguen",
+              row.status == sql::WireStatus::Ok && rowsPrefix(row.payload) == "filas=1" &&
+              row.payload.find("Ana") != std::string::npos);
+        const sql::Response notes = exec(restarted, "SELECT * FROM notas;", db);
+        CHECK("tras reiniciar, la tabla sin PK tambien",
+              notes.status == sql::WireStatus::Ok && rowsPrefix(notes.payload) == "filas=1");
+    }
+
     std::cout << "Resumen: " << passed << " OK, " << failed << " FAIL\n";
     return failed == 0 ? 0 : 1;
 }
