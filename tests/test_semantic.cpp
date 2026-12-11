@@ -1,6 +1,7 @@
 #include "lexer/lexer.hpp"
 #include "parser_ll1/parser.hpp"
 #include "semantic_analyzer/ast_builder.hpp"
+#include "semantic_analyzer/pipeline.hpp"
 #include "semantic_analyzer/semantic.hpp"
 
 #include <iostream>
@@ -144,6 +145,49 @@ int main() {
         bool has_warning = false;
         for (const auto& d : r.diagnostics) if (d.warning) has_warning = true;
         CHECK("duplicado case-insensitive advertido", r.ok && has_warning);
+    }
+
+    // --- Sentencias DML / DDL (compileStatement) ---
+    {
+        using K = sql::Statement::Kind;
+        const auto ok = [&](const std::string& src) { return sql::compileStatement(src, cat).ok; };
+        const auto r = sql::compileStatement("INSERT INTO cursos VALUES (1, 'EDA', 4);", cat);
+        CHECK("INSERT valido", r.ok && r.stmt.kind == K::Insert &&
+              r.stmt.insert.values.size() == 3 && r.stmt.insert.table == "cursos");
+        CHECK("INSERT: INT se promueve a FLOAT",
+              ok("INSERT INTO matriculas VALUES (1, 2, 3, 15);"));
+        CHECK("INSERT: negativo y expresion constante",
+              ok("INSERT INTO cursos VALUES (-1, 'x', 2 * 3);"));
+        CHECK("INSERT: tabla inexistente", !ok("INSERT INTO profes VALUES (1);"));
+        CHECK("INSERT: faltan valores", !ok("INSERT INTO cursos VALUES (1, 'EDA');"));
+        CHECK("INSERT: sobran valores", !ok("INSERT INTO cursos VALUES (1, 'EDA', 4, 5);"));
+        CHECK("INSERT: tipo incompatible", !ok("INSERT INTO cursos VALUES ('uno', 'EDA', 4);"));
+        CHECK("INSERT: FLOAT no entra en INT", !ok("INSERT INTO cursos VALUES (1.5, 'EDA', 4);"));
+        CHECK("INSERT: columna en VALUES rechazada",
+              !ok("INSERT INTO cursos VALUES (id, 'EDA', 4);"));
+
+        const auto c = sql::compileStatement(
+            "CREATE TABLE alumnos (id INT PRIMARY KEY, nombre varchar, nota FLOAT);", cat);
+        CHECK("CREATE TABLE valido con tipos resueltos",
+              c.ok && c.stmt.kind == K::CreateTable && c.stmt.create_table.columns.size() == 3 &&
+              c.stmt.create_table.columns[0].pk &&
+              c.stmt.create_table.columns[1].type == DataType::Varchar);
+        CHECK("CREATE TABLE: tabla existente", !ok("CREATE TABLE cursos (id INT);"));
+        CHECK("CREATE TABLE: columna repetida", !ok("CREATE TABLE x (a INT, A INT);"));
+        CHECK("CREATE TABLE: tipo desconocido", !ok("CREATE TABLE x (a BLOB);"));
+        CHECK("CREATE TABLE: PK no INT", !ok("CREATE TABLE x (a VARCHAR PRIMARY KEY);"));
+        CHECK("CREATE TABLE: dos PK",
+              !ok("CREATE TABLE x (a INT PRIMARY KEY, b INT PRIMARY KEY);"));
+
+        const auto db = sql::compileStatement("CREATE DATABASE escuela;", cat);
+        CHECK("CREATE DATABASE", db.ok && db.stmt.kind == K::CreateDatabase &&
+              db.stmt.name == "escuela");
+        const auto use = sql::compileStatement("USE escuela;", cat);
+        CHECK("USE", use.ok && use.stmt.kind == K::Use && use.stmt.name == "escuela");
+        CHECK("compileSelect rechaza un INSERT",
+              !sql::compileSelect("INSERT INTO cursos VALUES (1, 'EDA', 4);", cat).ok);
+        CHECK("compileSelect sigue aceptando SELECT",
+              sql::compileSelect("SELECT * FROM cursos;", cat).ok);
     }
 
     std::cout << "Resumen: " << passed << " OK, " << failed << " FAIL\n";

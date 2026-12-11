@@ -1,5 +1,7 @@
 #include "semantic_analyzer/semantic.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <unordered_set>
 
 namespace sql {
@@ -211,6 +213,116 @@ SemResult analyze(SelectStmt stmt, const Catalog& catalog) {
         if (!d.warning) has_error = true;
     }
     result.ok = !has_error;
+    result.stmt = std::move(stmt);
+    return result;
+}
+
+namespace {
+
+bool hasColumnRef(const std::shared_ptr<AstNode>& node) {
+    if (!node) return false;
+    return node->kind == AstNode::Kind::Column || hasColumnRef(node->left) ||
+           hasColumnRef(node->right);
+}
+
+bool hasError(const std::vector<SemDiag>& diags) {
+    return std::any_of(diags.begin(), diags.end(), [](const SemDiag& d) { return !d.warning; });
+}
+
+void analyzeInsert(InsertStmt& stmt, const Catalog& catalog, std::vector<SemDiag>& diags) {
+    const Table* table = catalog.find(stmt.table);
+    if (!table) {
+        diags.push_back({"la tabla '" + stmt.table + "' no existe en el catalogo",
+                         stmt.table_line, stmt.table_column, false});
+        return;
+    }
+    stmt.table = table->name;
+    if (stmt.values.size() != table->columns.size()) {
+        diags.push_back({"la tabla '" + table->name + "' tiene " +
+                             std::to_string(table->columns.size()) + " columnas y se dieron " +
+                             std::to_string(stmt.values.size()) + " valores",
+                         stmt.table_line, stmt.table_column, false});
+        return;
+    }
+    Analyzer analyzer(*table, diags);
+    for (std::size_t i = 0; i < stmt.values.size(); ++i) {
+        const std::shared_ptr<AstNode>& value = stmt.values[i];
+        const Column& column = table->columns[i];
+        if (hasColumnRef(value)) {
+            diags.push_back({"VALUES solo admite constantes (columna '" + column.name + "')",
+                             value->line, value->column, false});
+            continue;
+        }
+        const DataType t = analyzer.check(value);
+        if (t == DataType::Unknown) continue;  // ya reportado
+        const bool ok = t == column.type ||
+                        (column.type == DataType::Float && t == DataType::Int);
+        if (!ok) {
+            diags.push_back({"la columna '" + column.name + "' es " +
+                                 dataTypeName(column.type) + " y el valor es " +
+                                 dataTypeName(t),
+                             value->line, value->column, false});
+        }
+    }
+}
+
+void analyzeCreateTable(CreateTableStmt& stmt, const Catalog& catalog,
+                        std::vector<SemDiag>& diags) {
+    if (catalog.find(stmt.table)) {
+        diags.push_back({"la tabla '" + stmt.table + "' ya existe", stmt.table_line,
+                         stmt.table_column, false});
+        return;
+    }
+    std::unordered_set<std::string> seen;
+    int pk_count = 0;
+    for (ColumnDef& def : stmt.columns) {
+        std::string lower = def.name;
+        for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (!seen.insert(lower).second) {
+            diags.push_back({"columna '" + def.name + "' repetida", def.line, def.column, false});
+        }
+        def.type = dataTypeFromName(def.type_name);
+        if (def.type == DataType::Unknown) {
+            diags.push_back({"tipo desconocido '" + def.type_name +
+                                 "' (use INT, FLOAT, VARCHAR o BOOLEAN)",
+                             def.line, def.column, false});
+        }
+        if (def.pk) {
+            ++pk_count;
+            if (def.type != DataType::Int && def.type != DataType::Unknown) {
+                diags.push_back({"la PK '" + def.name + "' debe ser INT para usar el indice",
+                                 def.line, def.column, false});
+            }
+        }
+    }
+    if (pk_count > 1) {
+        diags.push_back({"la tabla '" + stmt.table + "' tiene mas de una PRIMARY KEY",
+                         stmt.table_line, stmt.table_column, false});
+    }
+}
+
+}  // namespace
+
+StatementResult analyzeStatement(Statement stmt, const Catalog& catalog) {
+    StatementResult result;
+    switch (stmt.kind) {
+        case Statement::Kind::Select: {
+            SemResult sem = analyze(std::move(stmt.select), catalog);
+            stmt.select = std::move(sem.stmt);
+            result.diagnostics = std::move(sem.diagnostics);
+            break;
+        }
+        case Statement::Kind::Insert:
+            analyzeInsert(stmt.insert, catalog, result.diagnostics);
+            break;
+        case Statement::Kind::CreateTable:
+            analyzeCreateTable(stmt.create_table, catalog, result.diagnostics);
+            break;
+        case Statement::Kind::CreateDatabase:
+        case Statement::Kind::Use:
+            break;
+    }
+    result.ok = !hasError(result.diagnostics);
     result.stmt = std::move(stmt);
     return result;
 }

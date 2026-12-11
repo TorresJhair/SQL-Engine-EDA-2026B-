@@ -28,7 +28,9 @@ int main() {
     {
         sql::Grammar g;
         CHECK("gramatica sin conflictos LL(1)", g.conflicts().empty());
-        CHECK("gramatica tiene 41 producciones", g.productions().size() == 41);
+        CHECK("gramatica tiene 54 producciones", g.productions().size() == 54);
+        CHECK("simbolo inicial es sentencia",
+              sql::Grammar::startSymbol() == sql::NonTerminal::Sentencia);
         CHECK("tabla tiene entrada M[consulta, SELECT]",
               g.tableEntry(sql::NonTerminal::Consulta, sql::TokenType::KEYWORD_SELECT) >= 0);
         CHECK("tabla tiene entrada M[primario, TRUE]",
@@ -52,6 +54,13 @@ int main() {
         "SELECT id FROM t WHERE FALSE;",
         "SELECT a FROM t WHERE (TRUE OR FALSE) AND a = 1;",
         "SELECT a FROM t WHERE a = true OR b = false;",
+        "INSERT INTO t VALUES (1);",
+        "INSERT INTO t VALUES (1, 'Ana', -2.5, TRUE);",
+        "insert into t values ((1 + 2), 'x');",
+        "CREATE TABLE t (id INT PRIMARY KEY, nombre VARCHAR, nota FLOAT);",
+        "CREATE TABLE t (a BOOLEAN);",
+        "CREATE DATABASE escuela;",
+        "USE escuela;",
     };
     for (const auto& source : valid) {
         const auto result = parse(source);
@@ -73,6 +82,16 @@ int main() {
         "SELECT *, a FROM t;",                 // combinacion invalida de '*' con columnas
         "SELECT TRUE FROM t;",                 // TRUE es reservada, no una columna
         "SELECT a FROM t WHERE a = TRUE = FALSE;",  // comparacion encadenada
+        "INSERT INTO t VALUES ();",            // VALUES vacio
+        "INSERT INTO t VALUES (1,);",          // coma sin valor
+        "INSERT t VALUES (1);",                // falta INTO
+        "INSERT INTO t VALUES (1)",            // falta ;
+        "CREATE TABLE t ();",                  // tabla sin columnas
+        "CREATE TABLE t (id);",                // columna sin tipo
+        "CREATE TABLE t (id INT PRIMARY);",    // PRIMARY sin KEY
+        "CREATE t (id INT);",                  // falta TABLE / DATABASE
+        "CREATE DATABASE;",                    // falta el nombre
+        "USE;",                                // falta el nombre
     };
     for (const auto& source : invalid) {
         const auto result = parse(source);

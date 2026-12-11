@@ -12,7 +12,12 @@ const std::unordered_map<std::string, TokenType>& keywords() {
         {"SELECT", TokenType::KEYWORD_SELECT}, {"FROM", TokenType::KEYWORD_FROM},
         {"WHERE",  TokenType::KEYWORD_WHERE},  {"AND",  TokenType::KEYWORD_AND},
         {"OR",     TokenType::KEYWORD_OR},     {"TRUE", TokenType::KEYWORD_TRUE},
-        {"FALSE",  TokenType::KEYWORD_FALSE}};
+        {"FALSE",  TokenType::KEYWORD_FALSE},
+        {"INSERT", TokenType::KEYWORD_INSERT}, {"INTO", TokenType::KEYWORD_INTO},
+        {"VALUES", TokenType::KEYWORD_VALUES}, {"CREATE", TokenType::KEYWORD_CREATE},
+        {"TABLE",  TokenType::KEYWORD_TABLE},  {"DATABASE", TokenType::KEYWORD_DATABASE},
+        {"USE",    TokenType::KEYWORD_USE},    {"PRIMARY", TokenType::KEYWORD_PRIMARY},
+        {"KEY",    TokenType::KEYWORD_KEY}};
     return k;
 }
 bool isLetter(char c)  { return std::isalpha(static_cast<unsigned char>(c)) || c == '_'; }

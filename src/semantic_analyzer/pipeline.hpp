@@ -26,7 +26,18 @@ struct CompileResult {
     std::vector<CompileDiagnostic> diagnostics;
 };
 
-// Compila una sentencia SELECT: lexico -> sintactico LL(1) -> semantico. No imprime, no
+struct StatementCompileResult {
+    bool ok = false;
+    Statement stmt;  // AST decorado; solo es ejecutable si ok == true
+    std::vector<CompileDiagnostic> diagnostics;
+};
+
+// Compila cualquier sentencia (SELECT, INSERT, CREATE TABLE/DATABASE, USE) con las mismas
+// tres etapas que compileSelect.
+StatementCompileResult compileStatement(const std::string& sql, const Catalog& catalog);
+
+// Compila una sentencia SELECT: lexico -> sintactico LL(1) -> semantico. Otra sentencia
+// valida se rechaza con un error semantico. No imprime, no
 // termina el proceso y no construye AST si falla una etapa previa. Las advertencias no
 // invalidan la consulta.
 CompileResult compileSelect(const std::string& sql, const Catalog& catalog);

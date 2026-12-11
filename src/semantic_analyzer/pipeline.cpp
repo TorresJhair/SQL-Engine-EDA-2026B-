@@ -19,8 +19,8 @@ const char* errorStageName(ErrorStage stage) {
     return "desconocido";
 }
 
-CompileResult compileSelect(const std::string& sql, const Catalog& catalog) {
-    CompileResult result;
+StatementCompileResult compileStatement(const std::string& sql, const Catalog& catalog) {
+    StatementCompileResult result;
 
     // 1. Lexico.
     const LexResult lexed = Lexer(sql).tokenize();
@@ -44,13 +44,27 @@ CompileResult compileSelect(const std::string& sql, const Catalog& catalog) {
     }
 
     // 3. Semantico: construir AST y validar contra el catalogo.
-    SemResult sem = analyze(buildAst(parsed, parser.grammar()), catalog);
+    StatementResult sem = analyzeStatement(buildStatement(parsed, parser.grammar()), catalog);
     for (const auto& d : sem.diagnostics) {
         result.diagnostics.push_back(
             {ErrorStage::Semantic, d.message, d.line, d.column, d.warning});
     }
     result.stmt = std::move(sem.stmt);
     result.ok = sem.ok;
+    return result;
+}
+
+CompileResult compileSelect(const std::string& sql, const Catalog& catalog) {
+    StatementCompileResult compiled = compileStatement(sql, catalog);
+    CompileResult result;
+    result.diagnostics = std::move(compiled.diagnostics);
+    if (compiled.ok && compiled.stmt.kind != Statement::Kind::Select) {
+        result.diagnostics.push_back(
+            {ErrorStage::Semantic, "se esperaba una sentencia SELECT", 1, 1, false});
+        return result;
+    }
+    result.stmt = std::move(compiled.stmt.select);
+    result.ok = compiled.ok;
     return result;
 }
 

@@ -10,6 +10,15 @@ const char* tokenTypeName(TokenType t) {
         case TokenType::KEYWORD_OR:      return "KEYWORD_OR";
         case TokenType::KEYWORD_TRUE:    return "KEYWORD_TRUE";
         case TokenType::KEYWORD_FALSE:   return "KEYWORD_FALSE";
+        case TokenType::KEYWORD_INSERT:  return "KEYWORD_INSERT";
+        case TokenType::KEYWORD_INTO:    return "KEYWORD_INTO";
+        case TokenType::KEYWORD_VALUES:  return "KEYWORD_VALUES";
+        case TokenType::KEYWORD_CREATE:  return "KEYWORD_CREATE";
+        case TokenType::KEYWORD_TABLE:   return "KEYWORD_TABLE";
+        case TokenType::KEYWORD_DATABASE: return "KEYWORD_DATABASE";
+        case TokenType::KEYWORD_USE:     return "KEYWORD_USE";
+        case TokenType::KEYWORD_PRIMARY: return "KEYWORD_PRIMARY";
+        case TokenType::KEYWORD_KEY:     return "KEYWORD_KEY";
         case TokenType::IDENTIFIER:      return "IDENTIFIER";
         case TokenType::INTEGER_LITERAL: return "INTEGER_LITERAL";
         case TokenType::DECIMAL_LITERAL: return "DECIMAL_LITERAL";
