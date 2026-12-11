@@ -1,3 +1,4 @@
+#include "TreeInvariants.h"
 #include "execution_engine/seeder.hpp"
 #include "index/BTree.h"
 #include "storage/HeapFile.h"
@@ -384,6 +385,89 @@ int main() {
             sql::executeStatement("SELECT id FROM cursos WHERE id = 1799;", shared, options, db);
         CHECK("la ultima fila insertada se lee por indice",
               last.status == sql::WireStatus::Ok && rowsPrefix(last.payload) == "filas=1");
+    }
+
+    // --- Concurrencia mixta: INSERT + DELETE (por PK y por scan) + SELECT a la vez ---
+    {
+        TempDir mixed;
+        sql::SeedOptions base_seed = seed;
+        base_seed.data_dir = mixed.path.string();
+        base_seed.rows = 1000;
+        CHECK("base para concurrencia mixta", sql::seedDatabase(base_seed).ok);
+        sql::DatabaseManager shared(mixed.path.string(), catalog);
+
+        std::atomic<int> failures{0};
+        std::atomic<bool> running{true};
+        auto ok = [&](const std::string& sql) {
+            std::string db;
+            const sql::Response r = sql::executeStatement(sql, shared, options, db);
+            if (r.status != sql::WireStatus::Ok) failures.fetch_add(1);
+        };
+        std::vector<std::thread> workers;
+        for (int w = 0; w < 2; ++w) {  // 2 escritores: 150 claves nuevas cada uno
+            workers.emplace_back([&, w]() {
+                for (int i = 0; i < 150; ++i) {
+                    ok("INSERT INTO cursos VALUES (" + std::to_string(5000 + w * 150 + i) +
+                       ", 'N', 4);");
+                }
+            });
+        }
+        for (int w = 0; w < 2; ++w) {  // 2 borradores por PK: ids 1-250 y 251-500
+            workers.emplace_back([&, w]() {
+                for (int id = 1 + w * 250; id <= (w + 1) * 250; ++id) {
+                    ok("DELETE FROM cursos WHERE id = " + std::to_string(id) + ";");
+                }
+            });
+        }
+        workers.emplace_back([&]() {  // borrado por full scan, cruzado con los de PK
+            for (int i = 0; i < 3; ++i) ok("DELETE FROM cursos WHERE creditos = 3;");
+        });
+        std::vector<std::thread> readers;
+        for (int r = 0; r < 2; ++r) {
+            readers.emplace_back([&, r]() {
+                int k = 0;
+                while (running.load()) {
+                    ok(r == 0 ? "SELECT * FROM cursos WHERE id = " + std::to_string(++k % 1000 + 1) + ";"
+                              : std::string("SELECT id FROM cursos WHERE creditos > 1;"));
+                }
+            });
+        }
+        for (std::thread& t : workers) t.join();
+        running.store(false);
+        for (std::thread& t : readers) t.join();
+        CHECK("INSERT, DELETE y SELECT concurrentes sin errores", failures.load() == 0);
+
+        // Esperado: 1000 sembradas - ids 1..500 - las de 501..1000 con creditos 3 + 300 nuevas.
+        // El seeder pone creditos = 1 + (id-1) % 6, asi que creditos 3 <=> (id-1) % 6 == 2.
+        std::size_t expected = 300;
+        for (int id = 501; id <= 1000; ++id) {
+            if ((id - 1) % 6 != 2) ++expected;
+        }
+        PageManager heap_pages;
+        PageManager index_pages;
+        BTree tree;
+        const fs::path base = mixed.path;
+        const bool opened =
+            PageManager::open((base / "data/cursos.db").string(), 256, heap_pages) == Status::Ok &&
+            PageManager::open((base / "index/cursos.db").string(), 256, index_pages) == Status::Ok &&
+            BTree::open(index_pages, tree) == Status::Ok;
+        std::string db;
+        const sql::Response all = sql::executeStatement("SELECT id FROM cursos;", shared, options, db);
+        CHECK("heap, indice y SELECT coinciden con el conteo esperado",
+              opened && HeapFile(heap_pages).recordCount() == expected &&
+              tree.size() == expected &&
+              rowsPrefix(all.payload) == "filas=" + std::to_string(expected));
+        CHECK("el indice sigue cumpliendo sus invariantes (borrado perezoso)",
+              opened && checkInvariants(tree, true).ok);
+        bool consistent = true;  // cada clave del indice resuelve a su fila del heap
+        for (int id : {501, 503, 999, 1000, 5000, 5299}) {
+            const sql::Response r = sql::executeStatement(
+                "SELECT id FROM cursos WHERE id = " + std::to_string(id) + ";", shared, options, db);
+            const bool should_exist = id >= 5000 || (id - 1) % 6 != 2;
+            consistent = consistent && r.status == sql::WireStatus::Ok &&
+                         rowsPrefix(r.payload) == (should_exist ? "filas=1" : "filas=0");
+        }
+        CHECK("busquedas por indice consistentes tras la carga mixta", consistent);
     }
 
     // --- CREATE DATABASE / USE / CREATE TABLE, y persistencia tras reiniciar ---

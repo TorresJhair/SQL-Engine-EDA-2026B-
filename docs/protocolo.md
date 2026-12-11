@@ -39,8 +39,9 @@ trama.
 
 ### Payload OK
 
-`CREATE DATABASE`, `CREATE TABLE`, `USE` e `INSERT` responden con el mismo resumen y sin
-tabla: `filas=0` (o `filas=1` para un `INSERT`).
+`CREATE DATABASE`, `CREATE TABLE`, `USE`, `INSERT` y `DELETE` responden con el mismo resumen
+y sin tabla: `filas=0`, `filas=1` para un `INSERT` y la cantidad de filas borradas para un
+`DELETE`.
 
 La primera línea tiene siempre el resumen:
 
@@ -119,7 +120,13 @@ orden catálogo → tabla, y antes de abrir los archivos:
 |---|---|---|
 | `SELECT` | compartido | compartido (varios lectores a la vez) |
 | `INSERT` | compartido | exclusivo (un escritor; los lectores esperan y ven la fila completa) |
+| `DELETE` | compartido | exclusivo (borra todas sus filas antes de soltarlo: nadie ve un DELETE a medias) |
 | `CREATE TABLE` | exclusivo | — |
+
+El lock de tabla es **justo** (`TableLock`): `std::shared_mutex` en glibc prefiere a los
+lectores, así que con SELECT continuos un escritor podría no entrar nunca. Un torniquete hace
+que el escritor que espera bloquee a los lectores nuevos: entra en cuanto salen los que ya
+estaban.
 
 Cada conexión guarda su base activa (`USE`). Una conexión nueva arranca en la base raíz
 (`--data-dir`).
