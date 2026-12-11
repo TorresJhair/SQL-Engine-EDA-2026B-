@@ -19,6 +19,13 @@ public:
     // tiene 0 campos (viene de Tuple::serializeTo, que ya devuelve Status).
     Status insert(const Tuple&, RowID& out);
     Status get(const RowID&, Tuple& out);
+
+    // Borra un lote de filas (DELETE). Agrupa por pagina: UNA lectura y UNA escritura por
+    // pagina, aunque caigan muchas filas en ella, y un solo flush del FileMeta al final.
+    // Valida todo antes de escribir: si algun RowID no existe, ya estaba libre o se repite,
+    // devuelve NotFound y no toca el archivo. Usa SlottedPage::erase, que no compacta: los
+    // RowID de las filas que quedan no cambian.
+    Status erase(std::vector<RowID> rids);
     void flush();                                  // persiste record_count en FileMeta
 
     class Scan {                               // Full Table Scan: recorre TODAS las paginas,

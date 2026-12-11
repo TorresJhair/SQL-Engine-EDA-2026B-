@@ -201,6 +201,59 @@ TEST(page_manager, scan_recorrer_todas_las_tuplas_y_paginas_de_datos) {
     CHECK_EQ(pm.pageReads(), uint64_t(764));
 }
 
+TEST(page_manager, heap_erase_por_lote_una_escritura_por_pagina_y_persiste) {
+    TempDirectory temp;
+    const auto path = (temp.path / "erase.db").string();
+    PageManager pm;
+    CHECK_EQ(PageManager::open(path, 4096, pm), Status::Ok);
+    HeapFile heap(pm);
+    std::vector<RowID> rids;
+    for (int32_t key = 1; key <= 300; ++key) {  // 3 paginas de datos (131 por pagina)
+        RowID rid{};
+        CHECK_EQ(heap.insert(DataGen::datasetTuple(key), rid), Status::Ok);
+        rids.push_back(rid);
+    }
+
+    // Borra las claves pares: 150 filas repartidas en 3 paginas.
+    std::vector<RowID> victims;
+    for (size_t i = 1; i < rids.size(); i += 2) victims.push_back(rids[i]);
+    pm.resetCounters();
+    CHECK_EQ(heap.erase(victims), Status::Ok);
+    CHECK_EQ(pm.pageReads(), uint64_t(3));
+    CHECK_EQ(pm.pageWrites(), uint64_t(3));
+    CHECK_EQ(heap.recordCount(), size_t(150));
+
+    Tuple tuple;
+    CHECK_EQ(heap.get(rids[1], tuple), Status::NotFound);
+    CHECK_EQ(heap.get(rids[0], tuple), Status::Ok);      // los demas no se movieron
+    CHECK_EQ(tuple.at(0).asInt(), int32_t(1));
+
+    HeapFile::Scan scan = heap.scan();
+    RowID rid{};
+    size_t count = 0;
+    bool only_odd = true;
+    while (scan.next(tuple, rid)) {
+        ++count;
+        only_odd = only_odd && tuple.at(0).asInt() % 2 == 1;
+    }
+    CHECK_EQ(count, size_t(150));
+    CHECK(only_odd);
+
+    // Un lote con un RowID ya borrado no escribe nada.
+    pm.resetCounters();
+    CHECK_EQ(heap.erase({rids[0], rids[1]}), Status::NotFound);
+    CHECK_EQ(pm.pageWrites(), uint64_t(0));
+    CHECK_EQ(heap.get(rids[0], tuple), Status::Ok);
+    CHECK_EQ(heap.erase({rids[2], rids[2]}), Status::NotFound);  // repetido
+    CHECK_EQ(heap.recordCount(), size_t(150));
+
+    PageManager reopened_pm;
+    CHECK_EQ(PageManager::open(path, 4096, reopened_pm), Status::Ok);
+    HeapFile reopened(reopened_pm);
+    CHECK_EQ(reopened.recordCount(), size_t(150));
+    CHECK_EQ(reopened.get(rids[1], tuple), Status::NotFound);
+}
+
 TEST(page_manager, rechaza_tupla_que_no_cabe_en_una_pagina_vacia) {
     TempDirectory temp;
     const auto path = (temp.path / "too-large.db").string();
