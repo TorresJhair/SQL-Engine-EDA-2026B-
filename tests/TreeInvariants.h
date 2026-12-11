@@ -12,7 +12,10 @@
 
 struct InvariantReport { bool ok; std::string error; };
 
-inline InvariantReport checkInvariants(const BTree& tree) {
+// allow_underflow: tras BTree::erase (borrado perezoso) un nodo que no es raiz puede
+// quedar con menos de t-1 claves, y una hoja puede quedar vacia. El resto de las
+// invariantes (orden, separadores, profundidad, cadena nextLeaf, conteo) se exige igual.
+inline InvariantReport checkInvariants(const BTree& tree, bool allow_underflow = false) {
 	const PageID root_id = tree.rootPageID();
 	if (root_id == 0) return {false, "root page ID is zero"};
 	if (tree.height() == 0) return {false, "tree height is zero"};
@@ -22,6 +25,7 @@ inline InvariantReport checkInvariants(const BTree& tree) {
 		int32_t max_key;
 		size_t entries;
 		size_t leaf_depth;
+		bool empty;  // sin claves debajo: no acota a ningun separador
 	};
 
 	try {
@@ -60,7 +64,7 @@ inline InvariantReport checkInvariants(const BTree& tree) {
 							std::to_string(page_id);
 					return false;
 				}
-				if (key_count > max_keys || (!is_root && key_count < min_keys)) {
+				if (key_count > max_keys || (!is_root && !allow_underflow && key_count < min_keys)) {
 					error = "key occupancy is invalid at page " +
 							std::to_string(page_id);
 					return false;
@@ -83,6 +87,7 @@ inline InvariantReport checkInvariants(const BTree& tree) {
 					leaves.push_back(page_id);
 					summary.entries = key_count;
 					summary.leaf_depth = depth;
+					summary.empty = key_count == 0;
 					if (key_count != 0) {
 						summary.min_key = node.keyAt(0);
 						summary.max_key = node.keyAt(
@@ -108,8 +113,9 @@ inline InvariantReport checkInvariants(const BTree& tree) {
 					if (i > 0) {
 						const int32_t separator =
 							node.keyAt(static_cast<uint16_t>(i - 1));
-						if (children[i - 1].max_key > separator ||
-							separator > children[i].min_key) {
+						if ((!children[i - 1].empty &&
+							 children[i - 1].max_key > separator) ||
+							(!children[i].empty && separator > children[i].min_key)) {
 							error = "separator bounds are invalid at page " +
 									std::to_string(page_id);
 							return false;
@@ -121,8 +127,13 @@ inline InvariantReport checkInvariants(const BTree& tree) {
 					}
 				}
 
-				summary.min_key = children.front().min_key;
-				summary.max_key = children.back().max_key;
+				summary.empty = true;
+				for (const Summary& child : children) {
+					if (child.empty) continue;
+					if (summary.empty) summary.min_key = child.min_key;
+					summary.max_key = child.max_key;
+					summary.empty = false;
+				}
 				summary.entries = 0;
 				for (const Summary& child : children) {
 					summary.entries += child.entries;

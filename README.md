@@ -13,6 +13,7 @@ Documentación técnica en [`docs/`](docs/):
 | [`page-manager.md`](docs/page-manager.md) | archivo paginado, metadatos y `HeapFile` |
 | [`btree-node.md`](docs/btree-node.md) | formato en bytes del nodo del Árbol B+ y cálculo de `t` |
 | [`btree-insert.md`](docs/btree-insert.md) | inserción, splits, duplicados y carga masiva del Árbol B+ |
+| [`btree-delete.md`](docs/btree-delete.md) | borrado perezoso del Árbol B+ y qué invariante relaja |
 | [`gramatica-ll1.md`](docs/gramatica-ll1.md) | gramática LL(1), conjuntos FIRST/FOLLOW y tabla `M[A, a]` |
 | [`sdt-ast.md`](docs/sdt-ast.md) | traducción dirigida por la sintaxis, AST y reglas semánticas |
 | [`protocolo.md`](docs/protocolo.md) | protocolo TCP entre `db_client` y `db_server` |
