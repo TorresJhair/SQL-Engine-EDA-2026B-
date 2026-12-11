@@ -63,7 +63,13 @@ bool TableScanner::open(std::string& error, bool for_write) {
 
     BTree tree;
     if (BTree::open(index_pages_, tree) != Status::Ok) return true;
-    if (tree.size() == 0) return true;
+    // Un indice que nunca se cargo (hoja raiz sin claves) sobre un heap con filas no sirve:
+    // se degrada a full scan. Se mira solo la raiz: size() recorreria TODAS las hojas en
+    // cada consulta, y con millones de filas eso anula el indice.
+    if (heap_->recordCount() > 0 && tree.height() == 1 &&
+        tree.readNode(tree.rootPageID()).keyCount() == 0) {
+        return true;
+    }
 
     index_ = std::make_unique<BTree>(std::move(tree));
     return true;
