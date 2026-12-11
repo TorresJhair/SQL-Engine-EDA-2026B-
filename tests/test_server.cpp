@@ -100,8 +100,19 @@ int main() {
     options.data_dir = temp.path.string();
     options.page_size = 256;
 
-    auto handler = [&catalog, options](const std::string& sql) {
-        return sql::executeQuery(sql, catalog, options);
+    sql::DatabaseManager databases(temp.path.string(), catalog);
+    {
+        std::string open_error;
+        sql::Database* root = databases.open("", open_error);
+        CHECK("DatabaseManager abre la base raiz", root != nullptr && root->catalog.size() == 3);
+        CHECK("DatabaseManager rechaza una base inexistente",
+              databases.open("noexiste", open_error) == nullptr && !open_error.empty());
+        CHECK("el mutex de tabla es uno por tabla, sin distinguir mayusculas",
+              root && &root->tableMutex("Cursos") == &root->tableMutex("cursos") &&
+              &root->tableMutex("cursos") != &root->tableMutex("estudiantes"));
+    }
+    auto handler = [&databases, options](const std::string& sql, std::string& session_db) {
+        return sql::executeStatement(sql, databases, options, session_db);
     };
     auto reference = [&catalog, options](const std::string& sql) {
         return sql::executeQuery(sql, catalog, options);

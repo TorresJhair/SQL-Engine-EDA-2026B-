@@ -173,6 +173,7 @@ void TCPServer::serve() {
 }
 
 void TCPServer::handleClient(int fd, std::atomic<bool>& done) {
+    std::string session_db;  // estado de sesion: vive lo que vive la conexion
     while (!stop_.load()) {
         std::string sql;
         std::string error;
@@ -180,7 +181,7 @@ void TCPServer::handleClient(int fd, std::atomic<bool>& done) {
 
         Response response;
         try {
-            response = handler_(sql);
+            response = handler_(sql, session_db);
         } catch (const std::exception& e) {
             response.status = WireStatus::Internal;
             response.payload = std::string("linea 0, columna 0: fallo interno: ") + e.what();

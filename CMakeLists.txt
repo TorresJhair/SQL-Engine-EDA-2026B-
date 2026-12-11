@@ -45,6 +45,7 @@ add_library(phase2_core STATIC
   src/execution_engine/scalar.cpp src/execution_engine/literal.cpp src/execution_engine/evaluator.cpp
   src/execution_engine/storage_engine.cpp src/execution_engine/executor.cpp
   src/execution_engine/formatter.cpp src/execution_engine/seeder.cpp
+  src/execution_engine/database_manager.cpp
   src/network/protocol.cpp src/network/query_service.cpp
   src/network/tcp_server.cpp src/network/tcp_client.cpp
 )

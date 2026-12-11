@@ -142,8 +142,9 @@ int main(int argc, char** argv) {
     }
 
     const sql::QueryOptions query_options{data_dir, page_size, true, false};
-    auto handler = [&catalog, query_options](const std::string& sql) {
-        return sql::executeQuery(sql, catalog, query_options);
+    sql::DatabaseManager databases(data_dir, catalog);
+    auto handler = [&databases, query_options](const std::string& sql, std::string& session_db) {
+        return sql::executeStatement(sql, databases, query_options, session_db);
     };
 
     sql::TCPServer server(port, handler);

@@ -4,6 +4,8 @@
 #include "semantic_analyzer/pipeline.hpp"
 
 #include <iomanip>
+#include <mutex>
+#include <shared_mutex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -16,6 +18,48 @@ std::string oneLine(std::string text) {
         if (c == '\n' || c == '\r') c = ' ';
     }
     return text;
+}
+
+template <typename Diagnostics>
+Response compileError(const Diagnostics& diagnostics) {
+    for (const CompileDiagnostic& diagnostic : diagnostics) {
+        if (!diagnostic.warning) {
+            return {statusFromStage(diagnostic.stage),
+                    formatErrorPayload(diagnostic.line, diagnostic.column, diagnostic.message)};
+        }
+    }
+    return {WireStatus::Internal, formatErrorPayload(0, 0, "error de compilacion sin diagnostico")};
+}
+
+Response resultResponse(const QueryResult& result) {
+    if (!result.ok) {
+        return {statusFromStage(result.stage), formatErrorPayload(0, 0, result.error)};
+    }
+    return {WireStatus::Ok, formatOkPayload(result)};
+}
+
+Response runStatement(const std::string& sql, DatabaseManager& databases,
+                      QueryOptions options, std::string& session_db) {
+    std::string error;
+    Database* db = databases.open(session_db, error);
+    if (db == nullptr) return {WireStatus::Execution, formatErrorPayload(0, 0, error)};
+    options.data_dir = db->dir;
+
+    std::shared_lock<std::shared_mutex> catalog_lock(db->catalog_mutex);
+    const StatementCompileResult compiled = compileStatement(sql, db->catalog);
+    if (!compiled.ok) return compileError(compiled.diagnostics);
+
+    switch (compiled.stmt.kind) {
+        case Statement::Kind::Select: {
+            std::shared_lock<std::shared_mutex> table_lock(
+                db->tableMutex(compiled.stmt.select.table));
+            return resultResponse(
+                QueryExecutor(options).execute(compiled.stmt.select, db->catalog));
+        }
+        default:
+            return {WireStatus::Execution,
+                    formatErrorPayload(0, 0, "sentencia aun no soportada por el servidor")};
+    }
 }
 
 }  // namespace
@@ -38,28 +82,20 @@ Response executeQuery(const std::string& sql, const Catalog& catalog,
                       const QueryOptions& options) {
     try {
         const CompileResult compiled = compileSelect(sql, catalog);
-        if (!compiled.ok) {
-            const CompileDiagnostic* error = nullptr;
-            for (const CompileDiagnostic& diagnostic : compiled.diagnostics) {
-                if (!diagnostic.warning) {
-                    error = &diagnostic;
-                    break;
-                }
-            }
-            if (error == nullptr) {
-                return {WireStatus::Internal,
-                        formatErrorPayload(0, 0, "error de compilacion sin diagnostico")};
-            }
-            return {statusFromStage(error->stage),
-                    formatErrorPayload(error->line, error->column, error->message)};
-        }
+        if (!compiled.ok) return compileError(compiled.diagnostics);
+        return resultResponse(QueryExecutor(options).execute(compiled.stmt, catalog));
+    } catch (const std::exception& e) {
+        return {WireStatus::Internal,
+                formatErrorPayload(0, 0, std::string("fallo interno: ") + e.what())};
+    } catch (...) {
+        return {WireStatus::Internal, formatErrorPayload(0, 0, "fallo interno desconocido")};
+    }
+}
 
-        const QueryResult result = QueryExecutor(options).execute(compiled.stmt, catalog);
-        if (!result.ok) {
-            return {statusFromStage(result.stage),
-                    formatErrorPayload(0, 0, result.error)};
-        }
-        return {WireStatus::Ok, formatOkPayload(result)};
+Response executeStatement(const std::string& sql, DatabaseManager& databases,
+                          const QueryOptions& options, std::string& session_db) {
+    try {
+        return runStatement(sql, databases, options, session_db);
     } catch (const std::exception& e) {
         return {WireStatus::Internal,
                 formatErrorPayload(0, 0, std::string("fallo interno: ") + e.what())};
