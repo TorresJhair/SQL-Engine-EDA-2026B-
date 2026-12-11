@@ -12,24 +12,63 @@
 
 namespace sql {
 
+// Lock lector/escritor JUSTO de una tabla. std::shared_mutex en glibc es pthread_rwlock,
+// que prefiere a los lectores: con SELECT continuos un INSERT/DELETE podria no entrar
+// nunca. El torniquete lo evita: el escritor que espera se queda con `turnstile`, asi los
+// lectores nuevos hacen cola detras de el en vez de adelantarse.
+class TableLock {
+public:
+    class ReadGuard {
+    public:
+        explicit ReadGuard(TableLock& lock) : lock_(lock) {
+            std::lock_guard<std::mutex> pass(lock_.turnstile_);
+            lock_.rw_.lock_shared();
+        }
+        ~ReadGuard() { lock_.rw_.unlock_shared(); }
+        ReadGuard(const ReadGuard&) = delete;
+        ReadGuard& operator=(const ReadGuard&) = delete;
+
+    private:
+        TableLock& lock_;
+    };
+
+    class WriteGuard {
+    public:
+        explicit WriteGuard(TableLock& lock) : lock_(lock) {
+            std::lock_guard<std::mutex> pass(lock_.turnstile_);  // bloquea lectores nuevos
+            lock_.rw_.lock();                                    // espera a los que estaban
+        }
+        ~WriteGuard() { lock_.rw_.unlock(); }
+        WriteGuard(const WriteGuard&) = delete;
+        WriteGuard& operator=(const WriteGuard&) = delete;
+
+    private:
+        TableLock& lock_;
+    };
+
+private:
+    std::mutex turnstile_;
+    std::shared_mutex rw_;
+};
+
 // Una base de datos abierta: un directorio con catalog.csv, data/ e index/.
 //
 // Es el UNICO estado que comparten los hilos del servidor. Debajo de esto (TableScanner,
 // PageManager, BTree) todo se crea por operacion y no es thread-safe. Por eso el lock se
 // toma aqui ANTES de abrir los archivos, y cada operacion lee el FileMeta fresco del disco.
 //
-// Orden de locks, siempre: catalog_mutex -> tableMutex(t). Nunca al reves (evita deadlock).
-//   - SELECT:       shared(catalogo)  + shared(tabla)   -> varios lectores a la vez
-//   - INSERT:       shared(catalogo)  + unique(tabla)   -> un escritor por tabla
+// Orden de locks, siempre: catalog_mutex -> tableLock(t). Nunca al reves (evita deadlock).
+//   - SELECT:       shared(catalogo)  + ReadGuard(tabla)  -> varios lectores a la vez
+//   - INSERT/DELETE: shared(catalogo) + WriteGuard(tabla) -> un escritor por tabla
 //   - CREATE TABLE: unique(catalogo)                    -> el esquema cambia solo
 struct Database {
     std::string dir;
     std::shared_mutex catalog_mutex;
     Catalog catalog;  // protegido por catalog_mutex
 
-    // Mutex lector/escritor de la tabla (nombre sin distinguir mayusculas). Se crea la
-    // primera vez y nunca se borra, asi la referencia queda valida.
-    std::shared_mutex& tableMutex(const std::string& table);
+    // Lock de la tabla (nombre sin distinguir mayusculas). Se crea la primera vez y nunca
+    // se borra, asi la referencia queda valida.
+    TableLock& tableLock(const std::string& table);
 
     // CREATE TABLE ya analizado. El que llama DEBE tener unique(catalog_mutex). Crea el
     // heap y, si hay PK, el indice (BTree::open arma la hoja raiz vacia), guarda
@@ -39,7 +78,7 @@ struct Database {
 
 private:
     std::mutex table_mutexes_guard_;
-    std::unordered_map<std::string, std::unique_ptr<std::shared_mutex>> table_mutexes_;
+    std::unordered_map<std::string, std::unique_ptr<TableLock>> table_mutexes_;
 };
 
 class DatabaseManager {

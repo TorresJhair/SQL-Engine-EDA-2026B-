@@ -109,9 +109,37 @@ int main() {
         CHECK("DatabaseManager abre la base raiz", root != nullptr && root->catalog.size() == 3);
         CHECK("DatabaseManager rechaza una base inexistente",
               databases.open("noexiste", open_error) == nullptr && !open_error.empty());
-        CHECK("el mutex de tabla es uno por tabla, sin distinguir mayusculas",
-              root && &root->tableMutex("Cursos") == &root->tableMutex("cursos") &&
-              &root->tableMutex("cursos") != &root->tableMutex("estudiantes"));
+        CHECK("el lock de tabla es uno por tabla, sin distinguir mayusculas",
+              root && &root->tableLock("Cursos") == &root->tableLock("cursos") &&
+              &root->tableLock("cursos") != &root->tableLock("estudiantes"));
+    }
+    {
+        // Lock justo: con un lector adentro y un escritor esperando, un lector nuevo NO
+        // se adelanta al escritor.
+        sql::TableLock lock;
+        std::atomic<int> order{0};
+        std::atomic<int> writer_at{0};
+        std::atomic<int> late_reader_at{0};
+        std::atomic<bool> writer_waiting{false};
+        auto first = std::make_unique<sql::TableLock::ReadGuard>(lock);
+        std::thread writer([&]() {
+            writer_waiting.store(true);
+            sql::TableLock::WriteGuard w(lock);
+            writer_at.store(++order);
+        });
+        while (!writer_waiting.load()) std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));  // el escritor ya espera
+        std::thread late_reader([&]() {
+            sql::TableLock::ReadGuard r(lock);
+            late_reader_at.store(++order);
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        const bool nobody_entered = order.load() == 0;
+        first.reset();  // sale el primer lector
+        writer.join();
+        late_reader.join();
+        CHECK("lock justo: el lector nuevo espera detras del escritor",
+              nobody_entered && writer_at.load() == 1 && late_reader_at.load() == 2);
     }
     auto handler = [&databases, options](const std::string& sql, std::string& session_db) {
         return sql::executeStatement(sql, databases, options, session_db);
