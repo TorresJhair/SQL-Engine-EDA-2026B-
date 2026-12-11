@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -157,6 +158,29 @@ Catalog loadCsv(const std::string& path) {
         throw std::runtime_error("Catalogo inconsistente: " + problems.front());
     }
     return catalog;
+}
+
+void saveCsv(const Catalog& catalog, const std::string& path) {
+    const std::string tmp = path + ".tmp";
+    {
+        std::ofstream file(tmp, std::ios::trunc);
+        if (!file) throw std::runtime_error("No se pudo escribir el catalogo: " + tmp);
+        file << "# Catalogo del sistema: tabla,columna,tipo[,pk]\n";
+        for (const Table* t : catalog.tables()) {
+            for (const Column& c : t->columns) {
+                file << t->name << ',' << c.name << ',' << dataTypeName(c.type)
+                     << (c.pk ? ",pk" : "") << '\n';
+            }
+        }
+        file.flush();
+        if (!file) throw std::runtime_error("No se pudo escribir el catalogo: " + tmp);
+    }
+    std::error_code error;
+    std::filesystem::rename(tmp, path, error);
+    if (error) {
+        throw std::runtime_error("No se pudo reemplazar el catalogo " + path + ": " +
+                                 error.message());
+    }
 }
 
 Catalog defaultSchema() {

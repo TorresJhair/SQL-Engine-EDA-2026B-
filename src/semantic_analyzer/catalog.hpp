@@ -71,6 +71,11 @@ using CatalogManager = Catalog;
 // esquema resultante es inconsistente (ver validate()).
 Catalog loadCsv(const std::string& path);
 
+// Guarda el catalogo en el mismo formato que lee loadCsv, para que el esquema sobreviva
+// a un reinicio. Escribe a `path.tmp` y lo renombra: un corte a mitad no trunca el
+// catalogo anterior. Lanza std::runtime_error si no puede escribir.
+void saveCsv(const Catalog& catalog, const std::string& path);
+
 // Esquema de prueba en memoria (3 tablas con tipos variados), usado por los tests y por
 // el CLI cuando no se pasa --schema.
 Catalog defaultSchema();

@@ -10,6 +10,7 @@
 #include <csignal>
 #include <cstring>
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <poll.h>
 #include <string>
@@ -35,7 +36,7 @@ void usage(const char* program) {
                  "  --port       puerto TCP (default: 5432; 0 = efimero)\n"
                  "  --data-dir   directorio base de data/ e index/ (default: .)\n"
                  "  --page-size  tamano de pagina en bytes (default: 4096)\n"
-                 "  --schema     catalogo CSV (default: esquema de 3 tablas)\n";
+                 "  --schema     catalogo CSV si la base no tiene catalog.csv (default: 3 tablas)\n";
 }
 
 bool parseSize(const char* text, std::size_t& out) {
@@ -99,9 +100,22 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    // El catalogo persistido en la base manda: es el que refleja las tablas creadas.
+    // Si todavia no existe (base sembrada antes de esta version), se arma desde
+    // --schema o el esquema por defecto y se guarda.
+    const std::string catalog_path =
+        (std::filesystem::path(data_dir) / "catalog.csv").string();
     sql::Catalog catalog;
     try {
-        catalog = schema_path.empty() ? sql::defaultSchema() : sql::loadCsv(schema_path);
+        if (std::filesystem::exists(catalog_path)) {
+            if (!schema_path.empty()) {
+                std::cout << "[AVISO] se usa " << catalog_path << "; --schema se ignora\n";
+            }
+            catalog = sql::loadCsv(catalog_path);
+        } else {
+            catalog = schema_path.empty() ? sql::defaultSchema() : sql::loadCsv(schema_path);
+            sql::saveCsv(catalog, catalog_path);
+        }
     } catch (const std::exception& e) {
         std::cerr << "[ERROR] no se pudo cargar el catalogo: " << e.what() << "\n";
         return 1;

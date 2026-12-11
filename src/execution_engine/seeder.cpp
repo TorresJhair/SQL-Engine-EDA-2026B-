@@ -277,6 +277,9 @@ SeedResult seedDatabase(const SeedOptions& options) {
             result.tables.push_back(std::move(report));
         }
 
+        // El esquema queda junto a los datos: el servidor lo recarga al reiniciar.
+        saveCsv(catalog, (base / "catalog.csv").string());
+
         const fs::path manifest_path = data_path / "manifest.txt";
         std::ofstream manifest(manifest_path, std::ios::trunc);
         if (!manifest) {

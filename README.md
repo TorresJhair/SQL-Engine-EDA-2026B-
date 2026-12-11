@@ -326,6 +326,11 @@ cmake --build build --target db_seed
 ./build/db_seed --data-dir /tmp/eda --schema ruta/al/catalogo.csv --rows 2000
 ```
 
+El esquema queda guardado en `catalog.csv`, en la raíz de la base (mismo formato que
+`--schema`). `db_server` lo recarga al arrancar, así las tablas sobreviven a un reinicio.
+Una base sembrada con una versión anterior no lo tiene: el servidor lo crea la primera vez
+desde `--schema` o desde el esquema por defecto.
+
 El manifiesto `data/manifest.txt` registra `format_version`, `page_size`, `rows` y la
 clave indexada de cada tabla. Sin `--reset`, si ya hay datos, el programa aborta sin
 duplicarlos.
