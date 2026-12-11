@@ -39,6 +39,20 @@ public:
                 eat();  // SEMICOLON
                 return out;
             }
+            case TokenType::KEYWORD_DELETE: {  // DELETE FROM id where_opt ;
+                out.kind = Statement::Kind::Delete;
+                eat();  // DELETE
+                eat();  // FROM
+                const Token table = eat();
+                SelectStmt holder;  // buildWhereOpt escribe en un SelectStmt
+                buildWhereOpt(holder);
+                eat();  // SEMICOLON
+                out.del.table = table.lexeme;
+                out.del.table_line = table.line;
+                out.del.table_column = table.column;
+                out.del.where = std::move(holder.where);
+                return out;
+            }
             case TokenType::KEYWORD_CREATE:
                 eat();  // CREATE
                 buildCreateTail(out);

@@ -184,6 +184,17 @@ int main() {
               db.stmt.name == "escuela");
         const auto use = sql::compileStatement("USE escuela;", cat);
         CHECK("USE", use.ok && use.stmt.kind == K::Use && use.stmt.name == "escuela");
+        const auto del = sql::compileStatement("DELETE FROM CURSOS WHERE id = 3;", cat);
+        CHECK("DELETE valido, tabla canonica y WHERE decorado",
+              del.ok && del.stmt.kind == K::Delete && del.stmt.del.table == "cursos" &&
+              del.stmt.del.where && del.stmt.del.where->type == DataType::Boolean &&
+              del.stmt.del.where->left->ordinal == 0);
+        const auto all = sql::compileStatement("DELETE FROM cursos;", cat);
+        CHECK("DELETE sin WHERE", all.ok && all.stmt.del.where == nullptr);
+        CHECK("DELETE: tabla inexistente", !ok("DELETE FROM profes;"));
+        CHECK("DELETE: columna inexistente", !ok("DELETE FROM cursos WHERE nope = 1;"));
+        CHECK("DELETE: WHERE no BOOLEAN", !ok("DELETE FROM cursos WHERE creditos + 1;"));
+        CHECK("DELETE: tipos incompatibles", !ok("DELETE FROM cursos WHERE titulo > 3;"));
         CHECK("compileSelect rechaza un INSERT",
               !sql::compileSelect("INSERT INTO cursos VALUES (1, 'EDA', 4);", cat).ok);
         CHECK("compileSelect sigue aceptando SELECT",

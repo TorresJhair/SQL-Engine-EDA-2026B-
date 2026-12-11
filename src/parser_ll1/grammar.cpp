@@ -103,6 +103,9 @@ Grammar::Grammar() {
         // 53, 54: los valores reutilizan condicion (literales, negativos, parentesis).
         {NT::ValTail, {t(T::COMMA), n(NT::Condicion), n(NT::ValTail)}},
         {NT::ValTail, {}},
+        // 55: DELETE reutiliza where_opt (FOLLOW(where_opt) ya contiene SEMICOLON).
+        {NT::Sentencia, {t(T::KEYWORD_DELETE), t(T::KEYWORD_FROM), t(T::IDENTIFIER),
+                         n(NT::WhereOpt), t(T::SEMICOLON)}},
     };
 
     for (NonTerminal nt : allNonTerminals()) {
@@ -133,7 +136,7 @@ const std::vector<TokenType>& Grammar::allTerminals() {
         T::KEYWORD_TRUE, T::KEYWORD_FALSE,
         T::KEYWORD_INSERT, T::KEYWORD_INTO, T::KEYWORD_VALUES, T::KEYWORD_CREATE,
         T::KEYWORD_TABLE, T::KEYWORD_DATABASE, T::KEYWORD_USE, T::KEYWORD_PRIMARY,
-        T::KEYWORD_KEY,
+        T::KEYWORD_KEY, T::KEYWORD_DELETE,
         T::IDENTIFIER, T::INTEGER_LITERAL, T::DECIMAL_LITERAL, T::STRING_LITERAL,
         T::EQUAL, T::NOT_EQUAL, T::LESS, T::GREATER, T::LESS_EQUAL, T::GREATER_EQUAL,
         T::PLUS, T::MINUS, T::SLASH, T::COMMA, T::SEMICOLON, T::STAR, T::LPAREN, T::RPAREN,

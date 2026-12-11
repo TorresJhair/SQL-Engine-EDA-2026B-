@@ -15,7 +15,7 @@ enum class NonTerminal {
     Consulta, Proyeccion, ListaCols, ColsTail, WhereOpt,
     Condicion, Disy, DisyTail, Conj, ConjTail, Comp, CompTail,
     OpComp, Suma, SumaTail, Prod, ProdTail, Unario, Primario,
-    // Sentencias DML/DDL (producciones 42-54). Sentencia es el simbolo inicial.
+    // Sentencias DML/DDL (producciones 42-55). Sentencia es el simbolo inicial.
     Sentencia, CreateTail, ColDef, ColDefTail, PkOpt, ValTail
 };
 

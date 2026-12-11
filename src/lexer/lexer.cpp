@@ -17,7 +17,7 @@ const std::unordered_map<std::string, TokenType>& keywords() {
         {"VALUES", TokenType::KEYWORD_VALUES}, {"CREATE", TokenType::KEYWORD_CREATE},
         {"TABLE",  TokenType::KEYWORD_TABLE},  {"DATABASE", TokenType::KEYWORD_DATABASE},
         {"USE",    TokenType::KEYWORD_USE},    {"PRIMARY", TokenType::KEYWORD_PRIMARY},
-        {"KEY",    TokenType::KEYWORD_KEY}};
+        {"KEY",    TokenType::KEYWORD_KEY},    {"DELETE", TokenType::KEYWORD_DELETE}};
     return k;
 }
 bool isLetter(char c)  { return std::isalpha(static_cast<unsigned char>(c)) || c == '_'; }

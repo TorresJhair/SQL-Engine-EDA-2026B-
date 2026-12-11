@@ -19,6 +19,7 @@ const char* tokenTypeName(TokenType t) {
         case TokenType::KEYWORD_USE:     return "KEYWORD_USE";
         case TokenType::KEYWORD_PRIMARY: return "KEYWORD_PRIMARY";
         case TokenType::KEYWORD_KEY:     return "KEYWORD_KEY";
+        case TokenType::KEYWORD_DELETE:  return "KEYWORD_DELETE";
         case TokenType::IDENTIFIER:      return "IDENTIFIER";
         case TokenType::INTEGER_LITERAL: return "INTEGER_LITERAL";
         case TokenType::DECIMAL_LITERAL: return "DECIMAL_LITERAL";
