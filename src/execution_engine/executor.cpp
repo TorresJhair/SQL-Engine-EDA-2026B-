@@ -164,4 +164,47 @@ QueryResult QueryExecutor::execute(const SelectStmt& stmt, const Catalog& catalo
     return result;
 }
 
+QueryResult QueryExecutor::executeInsert(const InsertStmt& stmt, const Catalog& catalog) const {
+    const auto start = std::chrono::steady_clock::now();
+    QueryResult result;
+    try {
+        const Table* table = catalog.find(stmt.table);
+        if (!table) {
+            result.stage = ErrorStage::Semantic;
+            result.error = "la tabla '" + stmt.table + "' no existe en el catalogo";
+            return result;
+        }
+        if (stmt.values.size() != table->columns.size()) {
+            return executionError("cantidad de valores distinta a la de columnas");
+        }
+
+        const ExpressionEvaluator evaluator;
+        const Tuple no_row;  // los valores son constantes: no leen columnas
+        Tuple tuple;
+        std::string error;
+        for (std::size_t i = 0; i < stmt.values.size(); ++i) {
+            const Column& column = table->columns[i];
+            const EvalResult value = evaluator.evaluate(*stmt.values[i], no_row);
+            if (!value.ok) return executionError("columna " + column.name + ": " + value.error);
+            Value stored(int32_t{0});  // Value no tiene constructor por defecto
+            if (!toValue(value.value, column.type, stored, error)) {
+                return executionError("columna " + column.name + ": " + error);
+            }
+            tuple.append(stored);
+        }
+
+        TableScanner scanner(*table, options_.data_dir, options_.page_size);
+        if (!scanner.open(error, true)) return executionError(error);
+        if (!scanner.insert(tuple, error)) return executionError(error);
+
+        result.row_count = 1;
+        result.ok = true;
+    } catch (const std::exception& e) {
+        result = executionError(std::string("fallo de ejecucion: ") + e.what());
+    }
+    result.exec_ms = std::chrono::duration<double, std::milli>(
+                         std::chrono::steady_clock::now() - start).count();
+    return result;
+}
+
 }  // namespace sql

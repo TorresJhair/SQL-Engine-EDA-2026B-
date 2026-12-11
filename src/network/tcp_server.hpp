@@ -18,7 +18,9 @@ namespace sql {
 // accept; stop() cierra las conexiones activas y hace que serve() haga join de sus hilos.
 class TCPServer {
 public:
-    using Handler = std::function<Response(const std::string&)>;
+    // Recibe la sentencia y el estado de sesion de la conexion (la base elegida con USE).
+    // Cada conexion tiene el suyo; el handler puede modificarlo.
+    using Handler = std::function<Response(const std::string& sql, std::string& session_db)>;
 
     TCPServer(std::uint16_t port, Handler handler);
     ~TCPServer();

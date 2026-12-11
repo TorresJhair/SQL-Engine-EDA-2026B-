@@ -37,6 +37,10 @@ public:
 
     QueryResult execute(const SelectStmt& stmt, const Catalog& catalog) const;
 
+    // INSERT ya analizado: evalua los valores constantes y escribe heap + indice. El que
+    // llama debe tener el lock exclusivo de la tabla. row_count = 1 si se inserto.
+    QueryResult executeInsert(const InsertStmt& stmt, const Catalog& catalog) const;
+
 private:
     QueryOptions options_;
 };

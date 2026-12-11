@@ -1,4 +1,6 @@
 #include "execution_engine/seeder.hpp"
+#include "index/BTree.h"
+#include "storage/HeapFile.h"
 #include "network/query_service.hpp"
 #include "network/tcp_client.hpp"
 #include "network/tcp_server.hpp"
@@ -100,8 +102,19 @@ int main() {
     options.data_dir = temp.path.string();
     options.page_size = 256;
 
-    auto handler = [&catalog, options](const std::string& sql) {
-        return sql::executeQuery(sql, catalog, options);
+    sql::DatabaseManager databases(temp.path.string(), catalog);
+    {
+        std::string open_error;
+        sql::Database* root = databases.open("", open_error);
+        CHECK("DatabaseManager abre la base raiz", root != nullptr && root->catalog.size() == 3);
+        CHECK("DatabaseManager rechaza una base inexistente",
+              databases.open("noexiste", open_error) == nullptr && !open_error.empty());
+        CHECK("el mutex de tabla es uno por tabla, sin distinguir mayusculas",
+              root && &root->tableMutex("Cursos") == &root->tableMutex("cursos") &&
+              &root->tableMutex("cursos") != &root->tableMutex("estudiantes"));
+    }
+    auto handler = [&databases, options](const std::string& sql, std::string& session_db) {
+        return sql::executeStatement(sql, databases, options, session_db);
     };
     auto reference = [&catalog, options](const std::string& sql) {
         return sql::executeQuery(sql, catalog, options);
@@ -286,6 +299,114 @@ int main() {
     server.stop();
     if (serving.joinable()) serving.join();
     idle.close();
+
+    // --- Escrituras concurrentes sobre la misma tabla ---
+    {
+        TempDir writes;
+        sql::SeedOptions small = seed;
+        small.data_dir = writes.path.string();
+        small.rows = 10;
+        CHECK("base para escrituras concurrentes", sql::seedDatabase(small).ok);
+        sql::DatabaseManager shared(writes.path.string(), catalog);
+
+        constexpr int kWriters = 4;
+        constexpr int kPerWriter = 200;
+        std::atomic<int> write_errors{0};
+        std::atomic<bool> writing{true};
+        std::vector<std::thread> workers;
+        for (int w = 0; w < kWriters; ++w) {
+            workers.emplace_back([&, w]() {
+                std::string db;
+                for (int i = 0; i < kPerWriter; ++i) {
+                    const int id = 1000 + w * kPerWriter + i;
+                    const sql::Response r = sql::executeStatement(
+                        "INSERT INTO cursos VALUES (" + std::to_string(id) + ", 'C', 3);",
+                        shared, options, db);
+                    if (r.status != sql::WireStatus::Ok) write_errors.fetch_add(1);
+                }
+            });
+        }
+        std::thread reader([&]() {
+            std::string db;
+            while (writing.load()) {
+                const sql::Response r =
+                    sql::executeStatement("SELECT id FROM cursos;", shared, options, db);
+                if (r.status != sql::WireStatus::Ok) write_errors.fetch_add(1);
+            }
+        });
+        for (std::thread& t : workers) t.join();
+        writing.store(false);
+        reader.join();
+        CHECK("4 escritores x 200 INSERT y un lector sin errores", write_errors.load() == 0);
+
+        const fs::path base = writes.path;
+        PageManager heap_pages;
+        PageManager index_pages;
+        BTree tree;
+        const bool opened =
+            PageManager::open((base / "data/cursos.db").string(), 256, heap_pages) == Status::Ok &&
+            PageManager::open((base / "index/cursos.db").string(), 256, index_pages) == Status::Ok &&
+            BTree::open(index_pages, tree) == Status::Ok;
+        const std::size_t expected_rows = 10 + kWriters * kPerWriter;
+        CHECK("heap e indice quedan con las 810 filas",
+              opened && HeapFile(heap_pages).recordCount() == expected_rows &&
+              tree.size() == expected_rows);
+        std::string db;
+        const sql::Response last =
+            sql::executeStatement("SELECT id FROM cursos WHERE id = 1799;", shared, options, db);
+        CHECK("la ultima fila insertada se lee por indice",
+              last.status == sql::WireStatus::Ok && rowsPrefix(last.payload) == "filas=1");
+    }
+
+    // --- CREATE DATABASE / USE / CREATE TABLE, y persistencia tras reiniciar ---
+    {
+        TempDir root;
+        auto exec = [&](sql::DatabaseManager& m, const std::string& sql, std::string& db) {
+            return sql::executeStatement(sql, m, options, db);
+        };
+        {
+            sql::DatabaseManager manager(root.path.string(), sql::Catalog{});
+            std::string db;
+            CHECK("CREATE DATABASE", exec(manager, "CREATE DATABASE escuela;", db).status ==
+                                         sql::WireStatus::Ok);
+            CHECK("CREATE DATABASE repetida falla",
+                  exec(manager, "CREATE DATABASE escuela;", db).status == sql::WireStatus::Execution);
+            CHECK("USE de base inexistente falla y no cambia la sesion",
+                  exec(manager, "USE nada;", db).status == sql::WireStatus::Execution && db.empty());
+            CHECK("USE cambia la base de la sesion",
+                  exec(manager, "USE escuela;", db).status == sql::WireStatus::Ok && db == "escuela");
+            CHECK("CREATE TABLE con PK",
+                  exec(manager, "CREATE TABLE alumnos (id INT PRIMARY KEY, nombre VARCHAR, nota FLOAT);",
+                       db).status == sql::WireStatus::Ok);
+            CHECK("el indice nace con la hoja raiz vacia",
+                  fs::exists(root.path / "escuela/index/alumnos.db") &&
+                  fs::exists(root.path / "escuela/data/alumnos.db"));
+            CHECK("CREATE TABLE repetida es error semantico",
+                  exec(manager, "CREATE TABLE alumnos (id INT);", db).status ==
+                      sql::WireStatus::Semantic);
+            CHECK("CREATE TABLE sin PK",
+                  exec(manager, "CREATE TABLE notas (alumno INT, valor FLOAT);", db).status ==
+                      sql::WireStatus::Ok);
+            CHECK("INSERT en tabla nueva", exec(manager, "INSERT INTO alumnos VALUES (1, 'Ana', 17.5);",
+                                                db).status == sql::WireStatus::Ok);
+            CHECK("INSERT en tabla sin PK", exec(manager, "INSERT INTO notas VALUES (1, 18);",
+                                                 db).status == sql::WireStatus::Ok);
+            std::string root_db;
+            CHECK("la base raiz no ve las tablas de escuela",
+                  exec(manager, "SELECT * FROM alumnos;", root_db).status == sql::WireStatus::Semantic);
+        }
+        // Un DatabaseManager nuevo equivale a reiniciar el servidor.
+        sql::DatabaseManager restarted(root.path.string(), sql::Catalog{});
+        std::string db;
+        exec(restarted, "USE escuela;", db);
+        const sql::Response row = exec(restarted, "SELECT nombre FROM alumnos WHERE id = 1;", db);
+        CHECK("tras reiniciar, la tabla y la fila siguen",
+              row.status == sql::WireStatus::Ok && rowsPrefix(row.payload) == "filas=1" &&
+              row.payload.find("Ana") != std::string::npos);
+        const sql::Response notes = exec(restarted, "SELECT * FROM notas;", db);
+        CHECK("tras reiniciar, la tabla sin PK tambien",
+              notes.status == sql::WireStatus::Ok && rowsPrefix(notes.payload) == "filas=1");
+    }
 
     std::cout << "Resumen: " << passed << " OK, " << failed << " FAIL\n";
     return failed == 0 ? 0 : 1;

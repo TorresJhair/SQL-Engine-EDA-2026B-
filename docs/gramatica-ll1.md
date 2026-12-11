@@ -136,3 +136,30 @@ alternativas, los conjuntos de selección son disjuntos (p. ej. en `cols_tail`,
 - El analizador reconoce sintaxis (acepta/rechaza). No construye AST, no resuelve
   nombres, no valida tipos ni ejecuta la consulta.
 - El lexer acepta `!=` y `<>` y los representa con el mismo terminal `NOT_EQUAL`.
+
+## Extensión DML/DDL (producciones 42–54)
+
+El símbolo inicial pasa a ser `sentencia`. Las producciones 1–41 no cambian (las usa
+`buildAst`). `sentencia` se factoriza por el primer token (`SELECT`, `INSERT`, `CREATE`,
+`USE`), así que la tabla sigue sin conflictos.
+
+```
+(42) sentencia    → consulta
+(43) sentencia    → KEYWORD_INSERT KEYWORD_INTO IDENTIFIER KEYWORD_VALUES LPAREN condicion val_tail RPAREN SEMICOLON
+(44) sentencia    → KEYWORD_CREATE create_tail
+(45) sentencia    → KEYWORD_USE IDENTIFIER SEMICOLON
+(46) create_tail  → KEYWORD_TABLE IDENTIFIER LPAREN col_def col_def_tail RPAREN SEMICOLON
+(47) create_tail  → KEYWORD_DATABASE IDENTIFIER SEMICOLON
+(48) col_def      → IDENTIFIER IDENTIFIER pk_opt
+(49) col_def_tail → COMMA col_def col_def_tail
+(50) col_def_tail → ε
+(51) pk_opt       → KEYWORD_PRIMARY KEYWORD_KEY
+(52) pk_opt       → ε
+(53) val_tail     → COMMA condicion val_tail
+(54) val_tail     → ε
+```
+
+- El tipo de columna es un `IDENTIFIER` (`INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`) que valida
+  el semántico. Así esos nombres no pasan a ser palabras reservadas.
+- Los valores de `INSERT` reutilizan `condicion`. El semántico exige que sean constantes.
+- Palabras reservadas nuevas: `INSERT INTO VALUES CREATE TABLE DATABASE USE PRIMARY KEY`.

@@ -14,7 +14,50 @@ public:
     Builder(const ParseResult& result, const Grammar& grammar)
         : prod_(result.derivation), toks_(result.matched), grammar_(grammar) {}
 
+    Statement buildStatement() {
+        Statement out;
+        const Production& p = nextProd(NonTerminal::Sentencia);
+        if (!head(p).isTerminal()) {  // sentencia -> consulta
+            out.kind = Statement::Kind::Select;
+            out.select = buildStmt();
+            return out;
+        }
+        switch (head(p).terminal) {
+            case TokenType::KEYWORD_INSERT: {  // INSERT INTO id VALUES ( condicion val_tail ) ;
+                out.kind = Statement::Kind::Insert;
+                eat();  // INSERT
+                eat();  // INTO
+                const Token table = eat();
+                out.insert.table = table.lexeme;
+                out.insert.table_line = table.line;
+                out.insert.table_column = table.column;
+                eat();  // VALUES
+                eat();  // LPAREN
+                out.insert.values.push_back(buildCondicion());
+                buildValTail(out.insert.values);
+                eat();  // RPAREN
+                eat();  // SEMICOLON
+                return out;
+            }
+            case TokenType::KEYWORD_CREATE:
+                eat();  // CREATE
+                buildCreateTail(out);
+                return out;
+            default: {  // USE id ;
+                out.kind = Statement::Kind::Use;
+                eat();  // USE
+                setName(out, eat());
+                eat();  // SEMICOLON
+                return out;
+            }
+        }
+    }
+
     SelectStmt buildStmt() {
+        if (pi_ < prod_.size() &&
+            grammar_.production(prod_[pi_]).lhs == NonTerminal::Sentencia) {
+            nextProd(NonTerminal::Sentencia);  // sentencia -> consulta
+        }
         nextProd(NonTerminal::Consulta);  // consulta -> SELECT proyeccion FROM IDENT where_opt ;
         SelectStmt stmt;
         eat();  // SELECT
@@ -71,6 +114,64 @@ private:
         n->line = tok.line;
         n->column = tok.column;
         return n;
+    }
+
+    static void setName(Statement& out, const Token& tok) {
+        out.name = tok.lexeme;
+        out.name_line = tok.line;
+        out.name_column = tok.column;
+    }
+    void buildValTail(std::vector<std::shared_ptr<AstNode>>& values) {
+        const Production& p = nextProd(NonTerminal::ValTail);
+        if (isEpsilon(p)) return;
+        eat();  // COMMA
+        values.push_back(buildCondicion());
+        buildValTail(values);
+    }
+    void buildCreateTail(Statement& out) {
+        const Production& p = nextProd(NonTerminal::CreateTail);
+        if (head(p).terminal == TokenType::KEYWORD_DATABASE) {  // DATABASE id ;
+            out.kind = Statement::Kind::CreateDatabase;
+            eat();  // DATABASE
+            setName(out, eat());
+            eat();  // SEMICOLON
+            return;
+        }
+        out.kind = Statement::Kind::CreateTable;  // TABLE id ( col_def col_def_tail ) ;
+        eat();  // TABLE
+        const Token table = eat();
+        out.create_table.table = table.lexeme;
+        out.create_table.table_line = table.line;
+        out.create_table.table_column = table.column;
+        eat();  // LPAREN
+        buildColDef(out.create_table.columns);
+        buildColDefTail(out.create_table.columns);
+        eat();  // RPAREN
+        eat();  // SEMICOLON
+    }
+    void buildColDef(std::vector<ColumnDef>& columns) {
+        nextProd(NonTerminal::ColDef);  // IDENTIFIER IDENTIFIER pk_opt
+        const Token name = eat();
+        const Token type = eat();
+        ColumnDef def;
+        def.name = name.lexeme;
+        def.type_name = type.lexeme;
+        def.line = name.line;
+        def.column = name.column;
+        const Production& pk = nextProd(NonTerminal::PkOpt);
+        if (!isEpsilon(pk)) {
+            eat();  // PRIMARY
+            eat();  // KEY
+            def.pk = true;
+        }
+        columns.push_back(std::move(def));
+    }
+    void buildColDefTail(std::vector<ColumnDef>& columns) {
+        const Production& p = nextProd(NonTerminal::ColDefTail);
+        if (isEpsilon(p)) return;
+        eat();  // COMMA
+        buildColDef(columns);
+        buildColDefTail(columns);
     }
 
     void buildProyeccion(SelectStmt& stmt) {
@@ -207,6 +308,11 @@ private:
 SelectStmt buildAst(const ParseResult& result, const Grammar& grammar) {
     Builder builder(result, grammar);
     return builder.buildStmt();
+}
+
+Statement buildStatement(const ParseResult& result, const Grammar& grammar) {
+    Builder builder(result, grammar);
+    return builder.buildStatement();
 }
 
 }  // namespace sql

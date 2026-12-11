@@ -271,7 +271,7 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;" | ./build/lexer
 # Modo silencioso (solo veredicto ACEPTADA / RECHAZADA con diagnóstico)
 ./build/parser --quiet src/parser_ll1/examples/01_valida_simple.sql
 
-# Volcar las 41 producciones BNF, conjuntos FIRST/FOLLOW y tabla de parseo M[A, a]
+# Volcar las 54 producciones BNF, conjuntos FIRST/FOLLOW y tabla de parseo M[A, a]
 ./build/parser --grammar
 
 # 3. Analizador semantico (Practica 6): valida contra el catalogo e imprime el AST decorado
@@ -280,7 +280,8 @@ echo "SELECT nombre, edad FROM estudiantes WHERE edad > 18 AND activo;" | ./buil
 ```
 
 **Analizador léxico.** Reconoce las palabras reservadas `SELECT`, `FROM`, `WHERE`, `AND`,
-`OR`, `TRUE` y `FALSE` sin distinguir mayúsculas; identificadores ASCII (letras, dígitos y
+`OR`, `TRUE`, `FALSE`, `INSERT`, `INTO`, `VALUES`, `CREATE`, `TABLE`, `DATABASE`, `USE`,
+`PRIMARY` y `KEY` sin distinguir mayúsculas; identificadores ASCII (letras, dígitos y
 `_`, sin empezar por dígito); literales enteros, decimales y en notación científica
 (`42`, `3.14`, `1e-10`); cadenas entre comillas simples (`''` representa una comilla); los
 operadores `= <> != < > <= >= + - * /` y los signos `, ; * ( )`. Cada token lleva línea y
@@ -325,6 +326,11 @@ cmake --build build --target db_seed
 # Usar otro catálogo CSV y otra ubicación
 ./build/db_seed --data-dir /tmp/eda --schema ruta/al/catalogo.csv --rows 2000
 ```
+
+El esquema queda guardado en `catalog.csv`, en la raíz de la base (mismo formato que
+`--schema`). `db_server` lo recarga al arrancar, así las tablas sobreviven a un reinicio.
+Una base sembrada con una versión anterior no lo tiene: el servidor lo crea la primera vez
+desde `--schema` o desde el esquema por defecto.
 
 El manifiesto `data/manifest.txt` registra `format_version`, `page_size`, `rows` y la
 clave indexada de cada tabla. Sin `--reset`, si ya hay datos, el programa aborta sin
@@ -373,6 +379,30 @@ SELECT titulo FROM cursos WHERE id = 3;
 `--port 0` en `db_server` elige un puerto efímero e imprime el asignado (lo usan los
 tests). Los errores léxicos, sintácticos, semánticos y de ejecución no cierran la
 conexión; una desconexión abrupta solo termina el worker de ese cliente.
+
+### Sentencias DDL/DML y persistencia
+
+El servidor acepta, además de `SELECT`:
+
+```sql
+CREATE DATABASE escuela;            -- crea <data-dir>/escuela/{catalog.csv,data,index}
+USE escuela;                        -- cambia la base de esta conexion
+CREATE TABLE alumnos (id INT PRIMARY KEY, nombre VARCHAR, nota FLOAT);
+INSERT INTO alumnos VALUES (1, 'Ana', 17.5);
+SELECT * FROM alumnos WHERE id = 1; -- usa el indice B+
+```
+
+- Cada base es un directorio con `catalog.csv`, `data/` e `index/`. El `--data-dir` es la
+  base raíz, que es donde `db_seed` siembra las tablas de ejemplo.
+- `CREATE TABLE` crea el heap y, si hay `PRIMARY KEY` (tiene que ser `INT`), el índice:
+  `BTree::open` arma solo la hoja raíz vacía. Después guarda `catalog.csv`.
+- `INSERT` valida la cantidad y los tipos (con promoción `INT`→`FLOAT`), rechaza una PK
+  duplicada y escribe en el heap y en el B+ tree.
+- Todo queda en disco: si se reinicia `db_server`, las bases, las tablas y las filas siguen.
+- Una conexión nueva arranca en la base raíz. No hay sentencia para volver a ella: hay que
+  reconectar.
+- Limitaciones: no hay `UPDATE`/`DELETE`/`DROP` ni `NULL`, y no hay WAL. Si el proceso se
+  cae entre la escritura del heap y la del índice, la fila queda en el heap sin indexar.
 
 ### Carga y concurrencia
 

@@ -39,6 +39,9 @@ trama.
 
 ### Payload OK
 
+`CREATE DATABASE`, `CREATE TABLE`, `USE` e `INSERT` responden con el mismo resumen y sin
+tabla: `filas=0` (o `filas=1` para un `INSERT`).
+
 La primera línea tiene siempre el resumen:
 
 ```
@@ -105,9 +108,21 @@ linea 1, columna 8: la columna 'nope' no pertenece a la tabla 'estudiantes'
 
 El protocolo está pensado para varias conexiones simultáneas. Cada conexión tiene su
 propio socket y su propio hilo en el servidor, y cada consulta crea su propio
-`TableScanner`/`PageManager`; el catálogo se comparte en solo lectura. Por eso dos
-clientes pueden consultar la misma tabla o tablas distintas sin compartir cursores ni
-buffers.
+`TableScanner`/`PageManager`. Por eso dos clientes pueden consultar la misma tabla o
+tablas distintas sin compartir cursores ni buffers.
+
+El único estado compartido es `DatabaseManager` (`src/execution_engine/database_manager.*`):
+el catálogo de cada base y un `shared_mutex` por tabla. Los locks se toman siempre en el
+orden catálogo → tabla, y antes de abrir los archivos:
+
+| Sentencia | Catálogo | Tabla |
+|---|---|---|
+| `SELECT` | compartido | compartido (varios lectores a la vez) |
+| `INSERT` | compartido | exclusivo (un escritor; los lectores esperan y ven la fila completa) |
+| `CREATE TABLE` | exclusivo | — |
+
+Cada conexión guarda su base activa (`USE`). Una conexión nueva arranca en la base raíz
+(`--data-dir`).
 
 La prueba automatizada `./scripts/stress_clients.sh` lanza cinco clientes, intercala
 errores y valida que cada uno reciba exactamente sus tramas. La suite `test_server`

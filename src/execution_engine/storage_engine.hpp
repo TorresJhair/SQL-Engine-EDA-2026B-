@@ -23,13 +23,20 @@ public:
 
     // Abre el heap (obligatorio) y el indice (opcional). Un indice ausente, ilegible o
     // vacio no es un error: hasIndex() queda false y se usa scanAll().
-    bool open(std::string& error);
+    bool open(std::string& error) { return open(error, false); }
+    // for_write: ademas abre (o crea vacio) el indice de una tabla con PK aunque no tenga
+    // claves, para que insert() lo mantenga. Lo usa INSERT.
+    bool open(std::string& error, bool for_write);
 
     bool hasIndex() const { return index_ != nullptr; }
     const Table& table() const { return table_; }
 
     bool scanAll(std::vector<Tuple>& out, std::string& error);
     bool scanByKey(int32_t key, std::vector<Tuple>& out, std::string& error);
+
+    // Inserta en el heap y, si la tabla tiene PK, en el B+ tree. Rechaza una PK
+    // duplicada sin escribir nada. Requiere open(error, true) y el lock exclusivo de la tabla.
+    bool insert(const Tuple& tuple, std::string& error);
 
 private:
     std::string resolve(const std::string& relative) const;

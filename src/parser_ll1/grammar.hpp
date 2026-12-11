@@ -10,11 +10,13 @@
 
 namespace sql {
 
-// No terminales de la gramatica LL(1). El simbolo inicial es Consulta.
+// No terminales de la gramatica LL(1). El simbolo inicial es Sentencia.
 enum class NonTerminal {
     Consulta, Proyeccion, ListaCols, ColsTail, WhereOpt,
     Condicion, Disy, DisyTail, Conj, ConjTail, Comp, CompTail,
-    OpComp, Suma, SumaTail, Prod, ProdTail, Unario, Primario
+    OpComp, Suma, SumaTail, Prod, ProdTail, Unario, Primario,
+    // Sentencias DML/DDL (producciones 42-54). Sentencia es el simbolo inicial.
+    Sentencia, CreateTail, ColDef, ColDefTail, PkOpt, ValTail
 };
 
 // Un simbolo de la gramatica es terminal (un TokenType) o no terminal.
@@ -63,7 +65,7 @@ public:
     void dumpFirstFollow(std::ostream& out) const;
     void dumpTable(std::ostream& out) const;
 
-    static NonTerminal startSymbol() { return NonTerminal::Consulta; }
+    static NonTerminal startSymbol() { return NonTerminal::Sentencia; }
     static const char* name(NonTerminal A);
     static std::string symbolName(const Symbol& s);
     static std::string productionString(const Production& p);

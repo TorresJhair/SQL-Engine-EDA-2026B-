@@ -49,4 +49,45 @@ struct SelectStmt {
     std::shared_ptr<AstNode> where;      // nulo si no hay clausula WHERE
 };
 
+// INSERT INTO tabla VALUES (v1, ..., vn); cada valor es una expresion constante. Tras el
+// analisis, cada nodo queda decorado con su tipo y hay un valor por columna, en orden.
+struct InsertStmt {
+    std::string table;
+    int table_line = 1;
+    int table_column = 1;
+    std::vector<std::shared_ptr<AstNode>> values;
+};
+
+// Columna declarada en CREATE TABLE. `type_name` es el texto tal como se escribio; el
+// semantico lo resuelve en `type`.
+struct ColumnDef {
+    std::string name;
+    std::string type_name;
+    DataType type = DataType::Unknown;
+    bool pk = false;
+    int line = 1;
+    int column = 1;
+};
+
+struct CreateTableStmt {
+    std::string table;
+    int table_line = 1;
+    int table_column = 1;
+    std::vector<ColumnDef> columns;
+};
+
+// Raiz del AST de cualquier sentencia. Solo el campo que corresponde a `kind` es valido;
+// `name` es la base de datos de CREATE DATABASE y de USE.
+struct Statement {
+    enum class Kind { Select, Insert, CreateTable, CreateDatabase, Use };
+
+    Kind kind = Kind::Select;
+    SelectStmt select;
+    InsertStmt insert;
+    CreateTableStmt create_table;
+    std::string name;
+    int name_line = 1;
+    int name_column = 1;
+};
+
 }  // namespace sql

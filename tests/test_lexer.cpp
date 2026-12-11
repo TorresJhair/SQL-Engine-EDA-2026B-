@@ -95,6 +95,13 @@ int main() {
         CHECK("3. palabras reservadas dentro de cadena no se tokenizan",
               keywords.tokens.size() == 2);
 
+        auto ddl = lex("insert INTO Values create TABLE database use primary key");
+        CHECK("3. palabras reservadas DML/DDL sin distinguir mayusculas",
+              types(ddl) == std::vector<T>({T::KEYWORD_INSERT, T::KEYWORD_INTO,
+                  T::KEYWORD_VALUES, T::KEYWORD_CREATE, T::KEYWORD_TABLE,
+                  T::KEYWORD_DATABASE, T::KEYWORD_USE, T::KEYWORD_PRIMARY,
+                  T::KEYWORD_KEY, T::END_OF_FILE}));
+
         auto signedNumbers = lex("-42 +7 -3.14 +0.5");
         CHECK("3. signos aritmeticos separados de enteros y decimales",
               types(signedNumbers) == std::vector<T>({

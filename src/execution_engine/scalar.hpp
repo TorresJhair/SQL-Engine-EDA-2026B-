@@ -26,4 +26,8 @@ struct Scalar {
 // si Value::kind() no coincide con `expected`, no convierte y devuelve false.
 bool fromValue(const Value& value, DataType expected, Scalar& out, std::string& error);
 
+// Inversa de fromValue, para INSERT: convierte al tipo de la columna. Solo admite la
+// promocion INT -> FLOAT; un INT fuera del rango de int32 es error.
+bool toValue(const Scalar& scalar, DataType column, Value& out, std::string& error);
+
 }  // namespace sql

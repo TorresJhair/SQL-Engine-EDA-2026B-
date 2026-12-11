@@ -129,6 +129,24 @@ int main() {
         std::remove(bad.c_str());
     }
 
+    {
+        // saveCsv -> loadCsv conserva tablas, columnas, tipos y PK.
+        const std::string saved = "catalog_save_tmp.csv";
+        sql::saveCsv(sql::defaultSchema(), saved);
+        const sql::Catalog back = sql::loadCsv(saved);
+        const sql::Table* t = back.find("estudiantes");
+        CHECK("saveCsv: 3 tablas al recargar", back.size() == 3);
+        CHECK("saveCsv: columnas, tipos y PK preservados", t && t->columns.size() == 5 &&
+              t->key_ordinal == 0 && t->columns[3].type == DataType::Float &&
+              t->columns[4].type == DataType::Boolean);
+        CHECK("saveCsv: no deja el temporal", !std::ifstream(saved + ".tmp").good());
+        std::remove(saved.c_str());
+
+        sql::saveCsv(sql::Catalog{}, saved);
+        CHECK("saveCsv: catalogo vacio se recarga vacio", sql::loadCsv(saved).size() == 0);
+        std::remove(saved.c_str());
+    }
+
     // Tipo desde nombre (case-insensitive).
     CHECK("dataTypeFromName varchar", sql::dataTypeFromName("varchar") == DataType::Varchar);
     CHECK("dataTypeFromName desconocido", sql::dataTypeFromName("blob") == DataType::Unknown);

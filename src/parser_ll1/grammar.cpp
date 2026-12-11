@@ -80,6 +80,29 @@ Grammar::Grammar() {
         // 40, 41
         {NT::Primario, {t(T::KEYWORD_TRUE)}},
         {NT::Primario, {t(T::KEYWORD_FALSE)}},
+        // 42-45: simbolo inicial. Se factoriza por el primer token, asi sigue siendo LL(1).
+        // Los ids 1-41 no cambian: buildAst y docs/gramatica-ll1.md dependen de ellos.
+        {NT::Sentencia, {n(NT::Consulta)}},
+        {NT::Sentencia, {t(T::KEYWORD_INSERT), t(T::KEYWORD_INTO), t(T::IDENTIFIER),
+                         t(T::KEYWORD_VALUES), t(T::LPAREN), n(NT::Condicion), n(NT::ValTail),
+                         t(T::RPAREN), t(T::SEMICOLON)}},
+        {NT::Sentencia, {t(T::KEYWORD_CREATE), n(NT::CreateTail)}},
+        {NT::Sentencia, {t(T::KEYWORD_USE), t(T::IDENTIFIER), t(T::SEMICOLON)}},
+        // 46, 47
+        {NT::CreateTail, {t(T::KEYWORD_TABLE), t(T::IDENTIFIER), t(T::LPAREN), n(NT::ColDef),
+                          n(NT::ColDefTail), t(T::RPAREN), t(T::SEMICOLON)}},
+        {NT::CreateTail, {t(T::KEYWORD_DATABASE), t(T::IDENTIFIER), t(T::SEMICOLON)}},
+        // 48: nombre y tipo; el tipo es un IDENTIFIER que valida el semantico.
+        {NT::ColDef, {t(T::IDENTIFIER), t(T::IDENTIFIER), n(NT::PkOpt)}},
+        // 49, 50
+        {NT::ColDefTail, {t(T::COMMA), n(NT::ColDef), n(NT::ColDefTail)}},
+        {NT::ColDefTail, {}},
+        // 51, 52
+        {NT::PkOpt, {t(T::KEYWORD_PRIMARY), t(T::KEYWORD_KEY)}},
+        {NT::PkOpt, {}},
+        // 53, 54: los valores reutilizan condicion (literales, negativos, parentesis).
+        {NT::ValTail, {t(T::COMMA), n(NT::Condicion), n(NT::ValTail)}},
+        {NT::ValTail, {}},
     };
 
     for (NonTerminal nt : allNonTerminals()) {
@@ -99,7 +122,8 @@ const std::vector<NonTerminal>& Grammar::allNonTerminals() {
         NT::Consulta, NT::Proyeccion, NT::ListaCols, NT::ColsTail, NT::WhereOpt,
         NT::Condicion, NT::Disy, NT::DisyTail, NT::Conj, NT::ConjTail, NT::Comp,
         NT::CompTail, NT::OpComp, NT::Suma, NT::SumaTail, NT::Prod, NT::ProdTail,
-        NT::Unario, NT::Primario};
+        NT::Unario, NT::Primario, NT::Sentencia, NT::CreateTail, NT::ColDef,
+        NT::ColDefTail, NT::PkOpt, NT::ValTail};
     return kAll;
 }
 
@@ -107,6 +131,9 @@ const std::vector<TokenType>& Grammar::allTerminals() {
     static const std::vector<TokenType> kAll = {
         T::KEYWORD_SELECT, T::KEYWORD_FROM, T::KEYWORD_WHERE, T::KEYWORD_AND, T::KEYWORD_OR,
         T::KEYWORD_TRUE, T::KEYWORD_FALSE,
+        T::KEYWORD_INSERT, T::KEYWORD_INTO, T::KEYWORD_VALUES, T::KEYWORD_CREATE,
+        T::KEYWORD_TABLE, T::KEYWORD_DATABASE, T::KEYWORD_USE, T::KEYWORD_PRIMARY,
+        T::KEYWORD_KEY,
         T::IDENTIFIER, T::INTEGER_LITERAL, T::DECIMAL_LITERAL, T::STRING_LITERAL,
         T::EQUAL, T::NOT_EQUAL, T::LESS, T::GREATER, T::LESS_EQUAL, T::GREATER_EQUAL,
         T::PLUS, T::MINUS, T::SLASH, T::COMMA, T::SEMICOLON, T::STAR, T::LPAREN, T::RPAREN,
@@ -260,6 +287,12 @@ const char* Grammar::name(NonTerminal A) {
         case NT::ProdTail:   return "prod_tail";
         case NT::Unario:     return "unario";
         case NT::Primario:   return "primario";
+        case NT::Sentencia:  return "sentencia";
+        case NT::CreateTail: return "create_tail";
+        case NT::ColDef:     return "col_def";
+        case NT::ColDefTail: return "col_def_tail";
+        case NT::PkOpt:      return "pk_opt";
+        case NT::ValTail:    return "val_tail";
     }
     return "?";
 }
