@@ -56,6 +56,12 @@ Response runStatement(const std::string& sql, DatabaseManager& databases,
             return resultResponse(
                 QueryExecutor(options).execute(compiled.stmt.select, db->catalog));
         }
+        case Statement::Kind::Insert: {
+            std::unique_lock<std::shared_mutex> table_lock(
+                db->tableMutex(compiled.stmt.insert.table));
+            return resultResponse(
+                QueryExecutor(options).executeInsert(compiled.stmt.insert, db->catalog));
+        }
         default:
             return {WireStatus::Execution,
                     formatErrorPayload(0, 0, "sentencia aun no soportada por el servidor")};

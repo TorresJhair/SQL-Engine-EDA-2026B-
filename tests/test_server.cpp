@@ -1,4 +1,6 @@
 #include "execution_engine/seeder.hpp"
+#include "index/BTree.h"
+#include "storage/HeapFile.h"
 #include "network/query_service.hpp"
 #include "network/tcp_client.hpp"
 #include "network/tcp_server.hpp"
@@ -297,6 +299,64 @@ int main() {
     server.stop();
     if (serving.joinable()) serving.join();
     idle.close();
+
+    // --- Escrituras concurrentes sobre la misma tabla ---
+    {
+        TempDir writes;
+        sql::SeedOptions small = seed;
+        small.data_dir = writes.path.string();
+        small.rows = 10;
+        CHECK("base para escrituras concurrentes", sql::seedDatabase(small).ok);
+        sql::DatabaseManager shared(writes.path.string(), catalog);
+
+        constexpr int kWriters = 4;
+        constexpr int kPerWriter = 200;
+        std::atomic<int> write_errors{0};
+        std::atomic<bool> writing{true};
+        std::vector<std::thread> workers;
+        for (int w = 0; w < kWriters; ++w) {
+            workers.emplace_back([&, w]() {
+                std::string db;
+                for (int i = 0; i < kPerWriter; ++i) {
+                    const int id = 1000 + w * kPerWriter + i;
+                    const sql::Response r = sql::executeStatement(
+                        "INSERT INTO cursos VALUES (" + std::to_string(id) + ", 'C', 3);",
+                        shared, options, db);
+                    if (r.status != sql::WireStatus::Ok) write_errors.fetch_add(1);
+                }
+            });
+        }
+        std::thread reader([&]() {
+            std::string db;
+            while (writing.load()) {
+                const sql::Response r =
+                    sql::executeStatement("SELECT id FROM cursos;", shared, options, db);
+                if (r.status != sql::WireStatus::Ok) write_errors.fetch_add(1);
+            }
+        });
+        for (std::thread& t : workers) t.join();
+        writing.store(false);
+        reader.join();
+        CHECK("4 escritores x 200 INSERT y un lector sin errores", write_errors.load() == 0);
+
+        const fs::path base = writes.path;
+        PageManager heap_pages;
+        PageManager index_pages;
+        BTree tree;
+        const bool opened =
+            PageManager::open((base / "data/cursos.db").string(), 256, heap_pages) == Status::Ok &&
+            PageManager::open((base / "index/cursos.db").string(), 256, index_pages) == Status::Ok &&
+            BTree::open(index_pages, tree) == Status::Ok;
+        const std::size_t expected_rows = 10 + kWriters * kPerWriter;
+        CHECK("heap e indice quedan con las 810 filas",
+              opened && HeapFile(heap_pages).recordCount() == expected_rows &&
+              tree.size() == expected_rows);
+        std::string db;
+        const sql::Response last =
+            sql::executeStatement("SELECT id FROM cursos WHERE id = 1799;", shared, options, db);
+        CHECK("la ultima fila insertada se lee por indice",
+              last.status == sql::WireStatus::Ok && rowsPrefix(last.payload) == "filas=1");
+    }
 
     std::cout << "Resumen: " << passed << " OK, " << failed << " FAIL\n";
     return failed == 0 ? 0 : 1;

@@ -267,6 +267,43 @@ int main() {
               text.find("heap") != std::string::npos);
     }
 
+    // --- INSERT ---
+    {
+        auto insert = [&](const std::string& sql) {
+            const sql::StatementCompileResult compiled = sql::compileStatement(sql, catalog);
+            if (!compiled.ok) return sql::QueryResult{};
+            return executor.executeInsert(compiled.stmt.insert, catalog);
+        };
+        const sql::QueryResult ins =
+            insert("INSERT INTO estudiantes VALUES (500, 'Nueva', 21, 15, TRUE);");
+        CHECK("INSERT inserta una fila", ins.ok && ins.row_count == 1);
+
+        const sql::QueryResult by_key = run_default("SELECT * FROM estudiantes WHERE id = 500;");
+        CHECK("la fila insertada se encuentra por indice",
+              by_key.ok && by_key.used_index && by_key.row_count == 1 &&
+              textIs(at(by_key, 0, 1), "Nueva") &&
+              at(by_key, 0, 3).type == sql::DataType::Float && boolIs(at(by_key, 0, 4), true));
+        const sql::QueryResult scan = run_default("SELECT id FROM estudiantes WHERE edad = 21;");
+        bool seen = false;
+        for (size_t i = 0; scan.ok && i < scan.rows.size(); ++i) seen |= intIs(at(scan, i, 0), 500);
+        CHECK("la fila insertada aparece en el full scan", seen);
+
+        const sql::QueryResult dup =
+            insert("INSERT INTO estudiantes VALUES (500, 'Otra', 30, 10, FALSE);");
+        CHECK("PK duplicada se rechaza", !dup.ok && dup.error.find("duplicada") != std::string::npos);
+        CHECK("la PK duplicada no escribio nada",
+              run_default("SELECT * FROM estudiantes WHERE nombre = 'Otra';").row_count == 0);
+
+        const sql::QueryResult big = insert("INSERT INTO cursos VALUES (3000000000, 'X', 1);");
+        CHECK("INT fuera de rango se rechaza", !big.ok);
+
+        // Persistencia: otro QueryExecutor reabre los archivos desde cero.
+        const sql::QueryResult reopened = run(
+            "SELECT nombre FROM estudiantes WHERE id = 500;", options);
+        CHECK("la fila sigue al reabrir los archivos",
+              reopened.ok && reopened.row_count == 1 && textIs(at(reopened, 0, 0), "Nueva"));
+    }
+
     std::cout << "Resumen: " << passed << " OK, " << failed << " FAIL\n";
     return failed == 0 ? 0 : 1;
 }

@@ -23,7 +23,7 @@ std::string TableScanner::resolve(const std::string& relative) const {
     return (base / relative).string();
 }
 
-bool TableScanner::open(std::string& error) {
+bool TableScanner::open(std::string& error, bool for_write) {
     heap_.reset();
     index_.reset();
 
@@ -40,6 +40,21 @@ bool TableScanner::open(std::string& error) {
     heap_ = std::make_unique<HeapFile>(heap_pages_);
 
     const std::string index_path = resolve(table_.index_path);
+    if (for_write && table_.key_ordinal >= 0) {
+        // Crear un indice vacio sobre un heap con filas lo dejaria inconsistente.
+        if (!std::filesystem::exists(index_path, ec) && heap_->recordCount() > 0) {
+            return fail(error, "la tabla '" + table_.name + "' no tiene indice: " + index_path);
+        }
+        if (PageManager::open(index_path, page_size_, index_pages_) != Status::Ok) {
+            return fail(error, "no se pudo abrir el indice de '" + table_.name + "'");
+        }
+        BTree tree;
+        if (BTree::open(index_pages_, tree) != Status::Ok) {
+            return fail(error, "el indice de '" + table_.name + "' esta corrupto");
+        }
+        index_ = std::make_unique<BTree>(std::move(tree));
+        return true;
+    }
     if (!std::filesystem::exists(index_path, ec)) return true;
 
     if (PageManager::open(index_path, page_size_, index_pages_) != Status::Ok) {
@@ -83,6 +98,33 @@ bool TableScanner::scanByKey(int32_t key, std::vector<Tuple>& out, std::string& 
             return fail(error, "RowID del indice no apunta a una tupla valida");
         }
         out.push_back(std::move(tuple));
+    }
+    return true;
+}
+
+bool TableScanner::insert(const Tuple& tuple, std::string& error) {
+    if (!heap_) return fail(error, "el heap de la tabla no esta abierto");
+    const bool keyed = table_.key_ordinal >= 0;
+    if (keyed && !index_) return fail(error, "la tabla '" + table_.name + "' no tiene indice");
+
+    int32_t key = 0;
+    if (keyed) {
+        key = tuple.at(static_cast<std::size_t>(table_.key_ordinal)).asInt();
+        if (!index_->search(key).empty()) {
+            return fail(error, "clave duplicada " + std::to_string(key) + " en '" +
+                                   table_.name + "'");
+        }
+    }
+
+    RowID rid{};
+    if (heap_->insert(tuple, rid) != Status::Ok) {
+        return fail(error, "no se pudo insertar la fila en el heap de '" + table_.name + "'");
+    }
+    heap_->flush();  // persiste record_count en el FileMeta
+    // shortcut: sin WAL, si el indice falla aqui la fila queda en el heap sin indexar;
+    // para atomicidad real haria falta un log de escritura anticipada (WAL).
+    if (keyed && index_->insert(key, rid) != Status::Ok) {
+        return fail(error, "la fila se guardo pero no se pudo indexar en '" + table_.name + "'");
     }
     return true;
 }

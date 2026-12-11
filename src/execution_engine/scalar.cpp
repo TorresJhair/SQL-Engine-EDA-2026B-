@@ -1,5 +1,7 @@
 #include "execution_engine/scalar.hpp"
 
+#include <cstdint>
+#include <limits>
 #include <utility>
 
 namespace sql {
@@ -84,6 +86,31 @@ bool fromValue(const Value& value, DataType expected, Scalar& out, std::string& 
             break;
     }
     return fail(error, "tipo de destino desconocido");
+}
+
+bool toValue(const Scalar& scalar, DataType column, Value& out, std::string& error) {
+    if (scalar.type == DataType::Int && column == DataType::Int) {
+        const int64_t v = std::get<int64_t>(scalar.value);
+        if (v < std::numeric_limits<int32_t>::min() || v > std::numeric_limits<int32_t>::max()) {
+            return fail(error, "el entero " + std::to_string(v) + " no cabe en INT de 32 bits");
+        }
+        out = Value(static_cast<int32_t>(v));
+        return true;
+    }
+    if (scalar.type == DataType::Int && column == DataType::Float) {
+        out = Value(static_cast<double>(std::get<int64_t>(scalar.value)));
+        return true;
+    }
+    if (scalar.type != column) {
+        return fail(error, std::string("se esperaba ") + dataTypeName(column) + " y llego " +
+                               dataTypeName(scalar.type));
+    }
+    switch (column) {
+        case DataType::Float:   out = Value(std::get<double>(scalar.value)); return true;
+        case DataType::Varchar: out = Value(std::get<std::string>(scalar.value)); return true;
+        case DataType::Boolean: out = Value(std::get<bool>(scalar.value)); return true;
+        default:                return fail(error, "tipo de columna no soportado");
+    }
 }
 
 }  // namespace sql
